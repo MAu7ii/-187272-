@@ -1,0 +1,429 @@
+-- discord.gg/syncrypt
+
+-- 🛡️ [نظام منع التكرار والتشغيل المستقر لـ ZX]
+if _G.__ZX_GLOBAL_MUTEX then
+	pcall(function()
+		if _G.__zx_kill then
+			_G.__zx_kill()
+		end
+	end)
+	task.wait(0.01)
+end
+
+_G.__ZX_GLOBAL_MUTEX = true
+
+local CORE_CODE = [==[
+if _G.__zx_kill then
+  pcall(_G.__zx_kill)
+  task.wait(0.01)
+end
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local TeleportService = game:GetService("TeleportService")
+local RunService = game:GetService("RunService")
+local BRAND = "ZX DEVICE SPOOFER"
+local DISPLAY = {Console = "🎮  Console", Mobile = "📱  Mobile", PC = "🖥  PC"}
+
+-- 💎 ألوان ZX الفخمة (أخضر زمردي نيون + أزرق عميق)
+local C = {
+  zxGreen = Color3.fromRGB(0, 255, 128),
+  zxCyan = Color3.fromRGB(0, 229, 255),
+  bg = Color3.fromRGB(10, 12, 18),
+  card = Color3.fromRGB(18, 22, 34),
+  off = Color3.fromRGB(35, 45, 65),
+  text = Color3.fromRGB(235, 245, 255),
+  dim = Color3.fromRGB(130, 150, 180),
+}
+
+_G.__dm_killed = false
+local conns = {}
+local function keep(c)
+  if c then table.insert(conns, c) end
+  return c
+end
+
+local activeGuiInstance = nil
+
+_G.__zx_kill = function()
+  _G.__dm_killed = true
+  _G.__ZX_GLOBAL_MUTEX = nil
+  for _, c in ipairs(conns) do
+    pcall(function() c:Disconnect() end)
+  end
+  pcall(function() RunService:UnbindFromRenderStep("ZX_Device_Drive") end)
+  if activeGuiInstance then
+    pcall(function() activeGuiInstance:Destroy() end)
+    activeGuiInstance = nil
+  end
+end
+
+local function setTargetDevice(device)
+  if device == "Pc" or device == "pc" then device = "PC" end
+  if writefile then
+    pcall(writefile, "sys_cfg_v5_cache.bin", device)
+    pcall(writefile, "zx_device.txt", device)
+  end
+  _G.TargetDevice = device
+end
+
+local function getTargetDevice()
+  local d = _G.TargetDevice
+  if d == "Pc" or d == "pc" then d = "PC" end
+  if (d == nil or d == "") and type(isfile) == "function" and type(readfile) == "function" then
+    for _, fname in ipairs({"zx_device.txt", "sys_cfg_v5_cache.bin"}) do
+      local ok, v = pcall(function()
+        if isfile(fname) then return readfile(fname) end
+      end)
+      if ok and type(v) == "string" then
+        v = v:gsub("%s+", "")
+        if v == "Pc" or v == "pc" then v = "PC" end
+        if v == "Console" or v == "Mobile" or v == "PC" then
+          d = v
+          _G.TargetDevice = v
+          break
+        end
+      end
+    end
+  end
+  return d or "PC"
+end
+
+local function randomName()
+  local text = ""
+  for _ = 1, math.random(10, 16) do
+    text = text .. string.char(math.random(97, 122))
+  end
+  return text
+end
+
+local lockSeen = setmetatable({}, {__mode = "k"})
+local lockOn, cursorRef = false, nil
+local function applyCursor()
+  if cursorRef then cursorRef.Visible = lockOn end
+end
+
+local function forceAncestors(inst)
+  local p = inst.Parent
+  while p and p ~= game do
+    if p:IsA("ScreenGui") then
+      if not p.Enabled then p.Enabled = true end
+      if not lockSeen[p] then
+        lockSeen[p] = true
+        p:GetPropertyChangedSignal("Enabled"):Connect(function()
+          if not p.Enabled and not _G.__dm_killed then p.Enabled = true end
+        end)
+      end
+      break
+    elseif p:IsA("GuiObject") then
+      if not p.Visible then p.Visible = true end
+      if not lockSeen[p] then
+        lockSeen[p] = true
+        p:GetPropertyChangedSignal("Visible"):Connect(function()
+          if not p.Visible and not _G.__dm_killed then p.Visible = true end
+        end)
+      end
+    end
+    p = p.Parent
+  end
+end
+
+local function lockFix(inst)
+  if lockSeen[inst] then return end
+  local n = inst.Name
+  if n ~= "ConsoleButton" and n ~= "ShiftLockArea" and n ~= "Toggle" and n ~= "MouseLockedCursor" then return end
+  if not inst:IsA("GuiObject") then return end
+  if n == "ConsoleButton" then
+    lockSeen[inst] = true
+    inst.Visible = false
+  elseif n == "ShiftLockArea" then
+    lockSeen[inst] = true
+    inst.Visible = true
+    keep(inst:GetPropertyChangedSignal("Visible"):Connect(function()
+      if not inst.Visible and not _G.__dm_killed then inst.Visible = true end
+    end))
+    forceAncestors(inst)
+  elseif n == "Toggle" and inst.Parent and inst.Parent.Name == "ShiftLockArea" then
+    lockSeen[inst] = true
+    inst.Visible = true
+    keep(inst:GetPropertyChangedSignal("Visible"):Connect(function()
+      if not inst.Visible and not _G.__dm_killed then inst.Visible = true end
+    end))
+    forceAncestors(inst)
+    if inst:IsA("GuiButton") then
+      keep(inst.MouseButton1Click:Connect(function()
+        lockOn = not lockOn
+        applyCursor()
+      end))
+    end
+  elseif n == "MouseLockedCursor" then
+    lockSeen[inst] = true
+    cursorRef = inst
+    inst.Visible = lockOn
+    keep(inst:GetPropertyChangedSignal("Visible"):Connect(function()
+      if inst.Visible ~= lockOn and not _G.__dm_killed then inst.Visible = lockOn end
+    end))
+  end
+end
+
+local function watchLock()
+  local lp = Players.LocalPlayer
+  if not lp then return end
+  task.spawn(function()
+    local pg = lp:FindFirstChild("PlayerGui") or lp:WaitForChild("PlayerGui")
+    keep(pg.DescendantAdded:Connect(function(d) pcall(lockFix, d) end))
+    for _, d in ipairs(pg:GetDescendants()) do pcall(lockFix, d) end
+  end)
+end
+
+local DEVICE_KEYS = {"Device", "Platform", "DeviceType", "DeviceName", "InputDevice", "Platform_", "CurrentDevice", "CurrentPlatform", "PlayerDevice", "PlayerPlatform"}
+local function isDevValue(v) return v == "Mobile" or v == "PC" or v == "Console" end
+
+local function unlockTable(t)
+  if type(isreadonly) == "function" and type(setreadonly) == "function" then
+    local okR, ro = pcall(isreadonly, t)
+    if okR and ro then pcall(setreadonly, t, false) end
+  elseif type(make_writeable) == "function" then
+    pcall(make_writeable, t)
+  end
+end
+
+local function patchTable(obj, device)
+  local patched = 0
+  for _, keyName in ipairs(DEVICE_KEYS) do
+    local okK, cur = pcall(rawget, obj, keyName)
+    if okK and isDevValue(cur) and cur ~= device then
+      unlockTable(obj)
+      if pcall(rawset, obj, keyName, device) then
+        patched = patched + 1
+      end
+    end
+  end
+  return patched
+end
+
+local function spoofDeviceInGc(device)
+  if not device then return end
+  if type(getgc) == "function" then
+    pcall(function()
+      for _, obj in ipairs(getgc(true)) do
+        if type(obj) == "table" then
+          patchTable(obj, device)
+        end
+      end
+    end)
+  end
+end
+
+local function getGuiParent()
+  if typeof(gethui) == "function" then
+    local ok, ui = pcall(gethui)
+    if ok and ui then return ui end
+  end
+  local CoreGui = game:GetService("CoreGui")
+  local localPlayer = Players.LocalPlayer
+  return CoreGui:FindFirstChild("RobloxGui") or (localPlayer and localPlayer:WaitForChild("PlayerGui"))
+end
+
+local function zx_installHooks()
+  if _G.__zx_hooked or type(hookmetamethod) ~= "function" then return end
+  _G.__zx_hooked = true
+  pcall(function()
+    local UIS = game:GetService("UserInputService")
+    local wrap = type(newcclosure) == "function" and newcclosure or function(f) return f end
+    local oldIdx
+    oldIdx = hookmetamethod(game, "__index", wrap(function(self, key)
+      if _G.__zx_hookoff then return oldIdx(self, key) end
+      if self == UIS and type(key) == "string" then
+        local dev = _G.TargetDevice
+        if dev and (key == "TouchEnabled" or key == "KeyboardEnabled" or key == "MouseEnabled" or key == "GamepadEnabled") then
+          if key == "TouchEnabled" then return dev == "Mobile" end
+          if key == "GamepadEnabled" then return dev == "Console" end
+          return dev == "PC"
+        end
+      end
+      return oldIdx(self, key)
+    end))
+  end)
+end
+
+-- ⚡ [التنفيذ الفوري]
+local initDev = getTargetDevice()
+if initDev then
+  _G.TargetDevice = initDev
+  zx_installHooks()
+  spoofDeviceInGc(initDev)
+  task.spawn(watchLock)
+end
+
+local function zx_queueReload()
+  if type(queue_on_teleport) ~= "function" then return end
+  local dev = _G.TargetDevice or "PC"
+  local code = "_G.TargetDevice = '" .. tostring(dev) .. "'; "
+    .. "pcall(function() local f = readfile('ZX_Device_core.lua'); if f then loadstring(f)() end end)"
+  pcall(queue_on_teleport, code)
+end
+
+-- ================= 💎 واجهة ZX الفخمة والسريعة =================
+do
+  local function mk(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    if parent then o.Parent = parent end
+    return o
+  end
+  local function corner(o, r) return mk("UICorner", {CornerRadius = UDim.new(0, r)}, o) end
+  local function stroke(o, col, th, tr) return mk("UIStroke", {Color = col, Thickness = th, Transparency = tr}, o) end
+  local function tw(o, t, props) TweenService:Create(o, TweenInfo.new(t), props):Play() end
+
+  local gui = mk("ScreenGui", {Name = randomName(), ResetOnSpawn = false, IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999})
+  if syn and typeof(syn.protect_gui) == "function" then pcall(syn.protect_gui, gui) end
+  gui.Parent = getGuiParent()
+  activeGuiInstance = gui
+  keep(gui)
+
+  local zcBtn = mk("TextButton", {Name = randomName(), Size = UDim2.fromOffset(48, 48),
+    Position = UDim2.new(0, 15, 0.3, 0), BackgroundColor3 = C.card, BackgroundTransparency = 0.2,
+    Text = "ZX", TextSize = 16, Font = Enum.Font.GothamBlack, TextColor3 = C.zxGreen, AutoButtonColor = false,
+    Active = true, Draggable = true}, gui)
+  corner(zcBtn, 24)
+  local zcStroke = stroke(zcBtn, C.zxGreen, 2, 0.1)
+  local zcGrad = mk("UIGradient", {Color = ColorSequence.new({ColorSequenceKeypoint.new(0, C.zxGreen), ColorSequenceKeypoint.new(1, C.zxCyan)})}, zcBtn)
+
+  local W, H = 280, 260
+  local panel = mk("Frame", {Name = randomName(), Size = UDim2.fromOffset(W, H),
+    Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2), BackgroundColor3 = C.bg, BackgroundTransparency = 0.15,
+    BorderSizePixel = 0, Visible = false, ClipsDescendants = true, Active = true, Draggable = true}, gui)
+  corner(panel, 16)
+  local panelStroke = stroke(panel, C.zxGreen, 1.8, 0.2)
+  local panelGrad = mk("UIGradient", {Rotation = 45, Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, C.card), ColorSequenceKeypoint.new(1, C.bg)})}, panel)
+
+  local top = mk("Frame", {Size = UDim2.new(1, 0, 0, 42), BackgroundTransparency = 1}, panel)
+  mk("TextLabel", {Size = UDim2.new(1, -40, 1, 0), Position = UDim2.fromOffset(12, 0),
+    BackgroundTransparency = 1, Text = BRAND, TextColor3 = C.zxGreen, TextSize = 13,
+    Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left}, top)
+  
+  local closeBtn = mk("TextButton", {Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -32, 0, 8),
+    BackgroundColor3 = C.off, BackgroundTransparency = 0.4, Text = "✕", TextColor3 = TextColor3 or C.text, TextSize = 12, Font = Enum.Font.GothamBold}, top)
+  corner(closeBtn, 8)
+
+  local devPage = mk("ScrollingFrame", {Position = UDim2.fromOffset(12, 50), Size = UDim2.new(1, -24, 1, -60),
+    BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 2, AutomaticCanvasSize = Enum.AutomaticSize.Y}, panel)
+  mk("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, devPage)
+
+  local targetDevice, pendingDevice = getTargetDevice(), nil
+  local rows = {}
+
+  local function refreshButtons()
+    for name, r in pairs(rows) do
+      if name == pendingDevice then
+        tw(r.Btn, 0.1, {BackgroundColor3 = C.zxGreen, BackgroundTransparency = 0.2})
+        r.Text.Text = "⚡ جاري التطبيق الفوري..."
+        r.Text.TextColor3 = Color3.new(0, 0, 0)
+        tw(r.Stroke, 0.1, {Color = C.zxCyan, Transparency = 0})
+      elseif name == targetDevice then
+        tw(r.Btn, 0.1, {BackgroundColor3 = C.card, BackgroundTransparency = 0.2})
+        r.Text.Text = (DISPLAY[name] or name) .. "   ● مفعل"
+        r.Text.TextColor3 = C.zxGreen
+        tw(r.Stroke, 0.1, {Color = C.zxGreen, Transparency = 0.2})
+      else
+        tw(r.Btn, 0.1, {BackgroundColor3 = C.card, BackgroundTransparency = 0.4})
+        r.Text.Text = DISPLAY[name] or name
+        r.Text.TextColor3 = C.text
+        tw(r.Stroke, 0.1, {Color = C.off, Transparency = 0.5})
+      end
+    end
+  end
+
+  local function rejoinAndApply(deviceName, label)
+    targetDevice = deviceName
+    setTargetDevice(deviceName)
+    pendingDevice = nil
+    label.Text = "⚡ جارٍ إعادة الدخول..."
+    refreshButtons()
+    
+    spoofDeviceInGc(deviceName)
+    zx_queueReload()
+    
+    pcall(function()
+      TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, Players.LocalPlayer)
+    end)
+    task.delay(0.1, function()
+      pcall(function() TeleportService:Teleport(game.PlaceId, Players.LocalPlayer) end)
+    end)
+  end
+
+  for order, name in ipairs({"Console", "Mobile", "PC"}) do
+    local btn = mk("TextButton", {Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = C.card, BackgroundTransparency = 0.4,
+      Text = "", AutoButtonColor = false, LayoutOrder = order}, devPage)
+    corner(btn, 10)
+    local st = stroke(btn, C.off, 1.2, 0.5)
+    local label = mk("TextLabel", {Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(12, 0), BackgroundTransparency = 1,
+      Text = DISPLAY[name], TextColor3 = C.text, TextSize = 13, Font = Enum.Font.GothamBold,
+      TextXAlignment = Enum.TextXAlignment.Left}, btn)
+    rows[name] = {Btn = btn, Stroke = st, Text = label}
+    keep(btn.MouseButton1Click:Connect(function()
+      if targetDevice == name then return end
+      if pendingDevice == name then
+        rejoinAndApply(name, label)
+      else
+        pendingDevice = name
+        refreshButtons()
+      end
+    end))
+  end
+
+  keep(task.spawn(function()
+    while not _G.__dm_killed do
+      local t = os.clock()
+      zcGrad.Rotation = (t * 60) % 360
+      zcStroke.Transparency = 0.1 + 0.3 * math.sin(t * 5)
+      if panel.Visible then
+        panelGrad.Rotation = 45 + math.sin(t * 2) * 15
+        panelStroke.Transparency = 0.15 + 0.25 * math.sin(t * 4)
+      end
+      task.wait(0.03)
+    end
+  end))
+
+  local scale = mk("UIScale", {Scale = 1}, panel)
+  local panelOpen = false
+  local function openPanel()
+    panelOpen = true
+    scale.Scale = 0.85
+    panel.Visible = true
+    TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+  end
+  local function closePanel()
+    panelOpen = false
+    pendingDevice = nil
+    refreshButtons()
+    local t = TweenService:Create(scale, TweenInfo.new(0.1), {Scale = 0.85})
+    t:Play()
+    t.Completed:Once(function() if not panelOpen then panel.Visible = false end end)
+  end
+
+  keep(zcBtn.MouseButton1Click:Connect(function() if panelOpen then closePanel() else openPanel() end end))
+  keep(closeBtn.MouseButton1Click:Connect(closePanel))
+  refreshButtons()
+end
+]==]
+
+if writefile then
+	pcall(writefile, "ZX_Device_core.lua", CORE_CODE)
+	pcall(function()
+		if makefolder and isfolder and not isfolder("autoexec") then
+			pcall(makefolder, "autoexec")
+		end
+		writefile("autoexec/ZX_Device_core.lua", "pcall(function() local f = readfile('ZX_Device_core.lua'); if f then loadstring(f)() end end)")
+	end)
+end
+
+local chunk, err = loadstring(CORE_CODE)
+if chunk then
+	chunk()
+else
+	warn("[ZX] " .. tostring(err))
+end
