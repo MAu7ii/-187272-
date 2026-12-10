@@ -1,0 +1,2140 @@
+-- 🛡️ [نظام منع التكرار والتشغيل المستقر لـ WELL]
+if _G.__WELL_GLOBAL_MUTEX then
+	pcall(function()
+		if _G.__well_kill then
+			_G.__well_kill()
+		end
+	end)
+	task.wait(0.01)
+end
+
+_G.__WELL_GLOBAL_MUTEX = true
+
+-- 🔑 كلمة السر الدائمة (لا تنتهي)
+local REQUIRED_KEY = "zxcv10"
+local OWNER_ACCOUNT = "hellosweet913"
+
+local function trim(s)
+	if type(s) ~= "string" then return "" end
+	return s:match("^%s*(.-)%s*$")
+end
+
+local function isOwnerAccount(lp)
+	if not lp then return false end
+	local n = string.lower(trim(lp.Name or ""))
+	local dn = string.lower(trim(lp.DisplayName or ""))
+	return (n == OWNER_ACCOUNT) or (dn == OWNER_ACCOUNT)
+end
+
+local function checkKey(key)
+	key = trim(key)
+	if key == "" then
+		return false, "أدخل كلمة السر أولاً."
+	end
+	if key == REQUIRED_KEY then
+		return true, "تم التفعيل بنجاح!"
+	end
+	return false, "كلمة السر غير صحيحة."
+end
+
+local CORE_CODE = [==[
+if _G.__well_kill then
+  pcall(_G.__well_kill)
+  task.wait(0.01)
+end
+
+local function trim(s)
+	if type(s) ~= "string" then return "" end
+	return s:match("^%s*(.-)%s*$")
+end
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local TeleportService = game:GetService("TeleportService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TextChatService = game:GetService("TextChatService")
+local CoreGui = game:GetService("CoreGui")
+local Workspace = game:GetService("Workspace")
+local player = Players.LocalPlayer
+
+local OWNER_NAME = "hellosweet913"
+local function isLocalOwner()
+	if not player then return false end
+	local n = string.lower(trim(player.Name or ""))
+	local dn = string.lower(trim(player.DisplayName or ""))
+	return (n == OWNER_NAME) or (dn == OWNER_NAME)
+end
+
+local localIsOwner = isLocalOwner()
+
+local function isOwnerPlayer(plr)
+	if not plr then return false end
+	local n = string.lower(trim(plr.Name or ""))
+	local dn = string.lower(trim(plr.DisplayName or ""))
+	return (n == OWNER_NAME) or (dn == OWNER_NAME)
+end
+
+-- فحص حظر الأونر المستمر حتى لو أعيد تشغيل السكربت
+local function isBannedByOwner()
+	if _G.__WELL_OWNER_BANNED == true then return true end
+	if type(isfile) == "function" and type(readfile) == "function" then
+		local ok, raw = pcall(function()
+			if isfile("well_owner_ban.lock") then
+				return readfile("well_owner_ban.lock")
+			end
+		end)
+		if ok and type(raw) == "string" and trim(raw) == "1" then
+			_G.__WELL_OWNER_BANNED = true
+			return true
+		end
+	end
+	return false
+end
+
+local function setBannedByOwner(state)
+	_G.__WELL_OWNER_BANNED = state and true or false
+	if type(writefile) == "function" then
+		pcall(function()
+			writefile("well_owner_ban.lock", state and "1" or "0")
+		end)
+	end
+end
+
+if not localIsOwner and isBannedByOwner() then
+	if player then
+		pcall(function()
+			player:SetAttribute("WELL_HasScript", nil)
+			player:SetAttribute("WELL_LockedByOwner", true)
+		end)
+	end
+	return
+end
+
+if player then
+	pcall(function()
+		player:SetAttribute("WELL_HasScript", true)
+		player:SetAttribute("WELL_LockedByOwner", false)
+	end)
+end
+
+local BRAND = "WELL MULTI-TOOL"
+local DISPLAY = {Console = "🎮  Console", Mobile = "📱  Mobile", PC = "🖥  PC"}
+
+local SOUND_ID = "rbxassetid://9120263997"
+local AUTO_BG_IMAGE_ID = "rbxassetid://6225235896"
+local BASE_EQUIP_DELAY = 0.25
+local MIN_GAP = 1.4
+local BASE_CPS = 35
+local SPEED_MULTIPLIER = 1.0
+local CPS = BASE_CPS * SPEED_MULTIPLIER
+local STEP_INTERVAL = 1 / CPS
+
+local FOLLOW_STRENGTH = 1.0
+local reactionPercent = 10
+local REACTION_MIN = 10
+local REACTION_MAX = 100
+local REACTION_STEP = 10
+
+local function getEquipReactionDelay()
+	local speedFactor = math.clamp(reactionPercent / 100, 0.1, 1.0)
+	return math.max(0.01, BASE_EQUIP_DELAY * (1.25 - speedFactor))
+end
+
+local TARGET_NAME = "4PH"
+local originalDescription = nil
+
+local function captureOriginalDescription(char)
+	if not char then return end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum and not originalDescription then
+		pcall(function()
+			originalDescription = hum:GetAppliedDescription()
+		end)
+	end
+end
+
+local function resetCharacterAppearance(targetPlayer)
+	if not targetPlayer then return false end
+	local c = targetPlayer.Character
+	if not c then return false end
+	local h = c:FindFirstChildOfClass("Humanoid")
+	if not h then return false end
+
+	pcall(function()
+		targetPlayer:SetAttribute("WELL_ActiveSkin", nil)
+	end)
+
+	if originalDescription then
+		local ok = pcall(function()
+			h:ApplyDescription(originalDescription)
+		end)
+		if ok then return true end
+	end
+
+	pcall(function()
+		h.Health = 0
+	end)
+	return true
+end
+
+-- 👕 دالة تطبيق السكنات (محلياً على الشخصية)
+local function applyCustomSkin(targetPlayer, u)
+	u = trim(u)
+	if not targetPlayer or u == "" then return false end
+	local c = targetPlayer.Character
+	if not c then return false end
+	local h = c:FindFirstChildOfClass("Humanoid")
+	if not h then return false end
+
+	captureOriginalDescription(c)
+
+	local userId = nil
+	local okId, resId = pcall(function()
+		return Players:GetUserIdFromNameAsync(u)
+	end)
+	if okId and resId then
+		userId = resId
+	elseif tonumber(u) then
+		userId = tonumber(u)
+	end
+	if not userId then return false end
+
+	local success, d = pcall(function()
+		return Players:GetHumanoidDescriptionFromUserIdAsync(userId)
+	end)
+	if not success or not d then return false end
+
+	local okModel, r = pcall(function()
+		return Players:CreateHumanoidModelFromDescriptionAsync(d, Enum.HumanoidRigType.R6)
+	end)
+	if not okModel or not r then return false end
+
+	for _, v in ipairs(c:GetChildren()) do
+		if v:IsA("Accessory") or v:IsA("Shirt") or v:IsA("Pants") or v:IsA("ShirtGraphic") or v:IsA("BodyColors") or v:IsA("CharacterMesh") then
+			v:Destroy()
+		end
+	end
+
+	local bp = {
+		Head = c:FindFirstChild("Head"),
+		Torso = c:FindFirstChild("Torso"),
+		["Left Arm"] = c:FindFirstChild("Left Arm"),
+		["Right Arm"] = c:FindFirstChild("Right Arm"),
+		["Left Leg"] = c:FindFirstChild("Left Leg"),
+		["Right Leg"] = c:FindFirstChild("Right Leg")
+	}
+
+	for _, v in ipairs(r:GetChildren()) do
+		if v:IsA("Accessory") then
+			local a = v:Clone()
+			local x = a:FindFirstChild("Handle")
+			if x then
+				x.Anchored = false
+				x.CanCollide = false
+				x.CanTouch = false
+				x.CanQuery = false
+				x.Massless = true
+				local at = x:FindFirstChildWhichIsA("Attachment")
+				local b = at and c:FindFirstChild(at.Name, true)
+				local part = b and b.Parent and b.Parent:IsA("BasePart") and b.Parent or bp.Head or bp.Torso
+				if part then
+					if b and b.Parent and b.Parent:IsA("BasePart") and at then
+						x.CFrame = b.WorldCFrame * at.CFrame:Inverse()
+					elseif at then
+						x.CFrame = part.CFrame * CFrame.new(at.Position)
+					else
+						x.CFrame = part.CFrame
+					end
+					local w = Instance.new("WeldConstraint", x)
+					w.Part0 = x
+					w.Part1 = part
+					for _, q in ipairs(a:GetDescendants()) do
+						if q:IsA("BasePart") and q ~= x then
+							q.CanCollide = false
+							q.CanTouch = false
+							q.CanQuery = false
+							q.Massless = true
+							local z = Instance.new("WeldConstraint", q)
+							z.Part0 = q
+							z.Part1 = x
+						end
+					end
+					a.Parent = c
+				else
+					a:Destroy()
+				end
+			end
+		elseif v:IsA("Shirt") or v:IsA("Pants") or v:IsA("ShirtGraphic") or v:IsA("BodyColors") or v:IsA("CharacterMesh") then
+			v:Clone().Parent = c
+		end
+	end
+
+	for _, n in ipairs({"Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg"}) do
+		local a, b = r:FindFirstChild(n), c:FindFirstChild(n)
+		if a and b then
+			b.Color = a.Color
+			b.Material = a.Material
+		end
+	end
+
+	local th, mh = r:FindFirstChild("Head"), c:FindFirstChild("Head")
+	if th and mh then
+		for _, v in ipairs(mh:GetChildren()) do
+			if v:IsA("SpecialMesh") or v:IsA("Mesh") then v:Destroy() end
+		end
+		for _, v in ipairs(th:GetChildren()) do
+			if v:IsA("SpecialMesh") or v:IsA("Mesh") then v:Clone().Parent = mh end
+		end
+		local f = th:FindFirstChild("face")
+		local of = mh:FindFirstChild("face")
+		if f then
+			if of then
+				of.Texture = f.Texture
+			else
+				f:Clone().Parent = mh
+			end
+		end
+	end
+
+	r:Destroy()
+	return true
+end
+
+local function hasWellScript(targetPlayer)
+	if not targetPlayer then return false end
+	return targetPlayer:GetAttribute("WELL_HasScript") == true
+end
+
+local function syncOtherPlayerSkin(otherPlr)
+	if not otherPlr or otherPlr == player then return end
+	if not hasWellScript(otherPlr) then return end
+	local skin = otherPlr:GetAttribute("WELL_ActiveSkin")
+	if type(skin) == "string" and trim(skin) ~= "" then
+		applyCustomSkin(otherPlr, skin)
+	end
+end
+
+local BOMB_KEYWORDS = {
+	"bomb", "timebomb", "time bomb", "c4", "explosive", "tnt", "grenade",
+	"قنبلة", "بومب", "تايم"
+}
+
+local TEAM_KEYS = {
+	"Team", "team", "TeamId", "teamId", "TeamName", "teamName",
+	"Side", "side", "Squad", "squad", "Party", "party",
+	"Clan", "clan", "Group", "group", "Alliance", "alliance",
+	"Ally", "ally", "Faction", "faction", "Role", "role"
+}
+
+local function safeCall(fn, ...)
+	local ok, res = pcall(fn, ...)
+	if ok then return res end
+	return nil
+end
+
+local function sameValue(a, b)
+	if a == nil or b == nil then return false end
+	if typeof(a) == "string" and a == "" then return false end
+	if typeof(b) == "string" and b == "" then return false end
+	return a == b
+end
+
+local function hasSharedValueObject(containerA, containerB)
+	if not containerA or not containerB then return false end
+	for _, key in ipairs(TEAM_KEYS) do
+		local objA = containerA:FindFirstChild(key)
+		local objB = containerB:FindFirstChild(key)
+		if objA and objB and objA.ClassName == objB.ClassName then
+			if objA:IsA("ValueBase") and sameValue(objA.Value, objB.Value) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function isTeammate(otherPlayer)
+	if not otherPlayer or otherPlayer == player then return true end
+	local mt, tt = player.Team, otherPlayer.Team
+	if mt ~= nil and tt ~= nil and mt == tt then return true end
+	local mc, tc = player.TeamColor, otherPlayer.TeamColor
+	local function realColor(c)
+		return c ~= nil
+			and c ~= BrickColor.new("White")
+			and c ~= BrickColor.new("Institutional white")
+			and c ~= BrickColor.new("Medium stone grey")
+	end
+	if realColor(mc) and realColor(tc) and mc == tc then return true end
+	for _, k in ipairs(TEAM_KEYS) do
+		if sameValue(player:GetAttribute(k), otherPlayer:GetAttribute(k)) then
+			return true
+		end
+	end
+	local mcC, tcC = player.Character, otherPlayer.Character
+	if mcC and tcC then
+		for _, k in ipairs(TEAM_KEYS) do
+			if sameValue(mcC:GetAttribute(k), tcC:GetAttribute(k)) then
+				return true
+			end
+		end
+		if sameValue(mcC:GetAttribute("Teammate"), tcC:GetAttribute("Teammate")) then
+			return true
+		end
+		local myHighlight = mcC:FindFirstChildOfClass("Highlight")
+		local theirHighlight = tcC:FindFirstChildOfClass("Highlight")
+		if myHighlight and theirHighlight and myHighlight.FillColor == theirHighlight.FillColor then
+			return true
+		end
+	end
+	if hasSharedValueObject(player, otherPlayer) then return true end
+	if hasSharedValueObject(player:FindFirstChild("leaderstats"), otherPlayer:FindFirstChild("leaderstats")) then
+		return true
+	end
+	if hasSharedValueObject(mcC, tcC) then return true end
+	return false
+end
+
+local C = {
+  rainbowHighlight = Color3.fromRGB(0, 255, 170),
+  rainbowAccent = Color3.fromRGB(180, 90, 255),
+  bg = Color3.fromRGB(10, 12, 18),
+  card = Color3.fromRGB(18, 22, 34),
+  off = Color3.fromRGB(35, 45, 65),
+  text = Color3.fromRGB(240, 248, 255),
+  dim = Color3.fromRGB(140, 160, 190),
+  activeGreen = Color3.fromRGB(0, 210, 115),
+  activeRed = Color3.fromRGB(225, 35, 55),
+  white = Color3.fromRGB(255, 255, 255),
+  gray = Color3.fromRGB(175, 178, 188),
+  gold = Color3.fromRGB(255, 200, 80),
+  inputBg = Color3.fromRGB(36, 39, 50),
+}
+
+local RAINBOW_SEQ = ColorSequence.new({
+  ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 60, 80)),
+  ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 155, 40)),
+  ColorSequenceKeypoint.new(0.33, Color3.fromRGB(255, 235, 60)),
+  ColorSequenceKeypoint.new(0.50, Color3.fromRGB(50, 255, 130)),
+  ColorSequenceKeypoint.new(0.67, Color3.fromRGB(40, 210, 255)),
+  ColorSequenceKeypoint.new(0.83, Color3.fromRGB(130, 90, 255)),
+  ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 70, 200)),
+})
+
+_G.__dm_killed = false
+local conns = {}
+local function keep(c)
+  if c then table.insert(conns, c) end
+  return c
+end
+
+local activeGuiInstance = nil
+local auraRingPart = nil
+local builtWallFolder = nil
+local switchTabRef = nil
+local ownerSpectateActive = false
+local lastProcessedOwnerCmdId = ""
+
+local function destroyAuraRing()
+  if auraRingPart then
+    pcall(function() auraRingPart:Destroy() end)
+    auraRingPart = nil
+  end
+end
+
+local function clearBuiltWalls()
+  if builtWallFolder then
+    pcall(function() builtWallFolder:Destroy() end)
+    builtWallFolder = nil
+  end
+end
+
+local function restoreOwnerCamera()
+  ownerSpectateActive = false
+  local cam = Workspace.CurrentCamera
+  local char = player and player.Character
+  local hum = char and char:FindFirstChildOfClass("Humanoid")
+  if cam and hum then
+    pcall(function()
+      cam.CameraType = Enum.CameraType.Custom
+      cam.CameraSubject = hum
+    end)
+  end
+end
+
+_G.__well_kill = function()
+  _G.__dm_killed = true
+  _G.__WELL_GLOBAL_MUTEX = nil
+  restoreOwnerCamera()
+  destroyAuraRing()
+  clearBuiltWalls()
+  if player then
+    pcall(function()
+      player:SetAttribute("WELL_HasScript", nil)
+      player:SetAttribute("WELL_ActiveSkin", nil)
+    end)
+  end
+  for _, c in ipairs(conns) do
+    if typeof(c) == "RBXScriptConnection" then
+      pcall(function() c:Disconnect() end)
+    end
+  end
+  table.clear(conns)
+  pcall(function() RunService:UnbindFromRenderStep("WELL_Device_Drive") end)
+  if activeGuiInstance then
+    pcall(function() activeGuiInstance:Destroy() end)
+    activeGuiInstance = nil
+  end
+end
+
+-- تنفيذ أوامر الأونر القادمة على هذا اللاعب (فقط إذا لم يكن هو الأونر)
+local function handleOwnerRemoteCommand(rawCmd)
+  if localIsOwner or type(rawCmd) ~= "string" then return end
+  local cmdStr = trim(rawCmd)
+  if cmdStr == "" then return end
+
+  -- صيغة الأمر: WELL_CMD|<TargetUserId>|<Action>|<CmdId>
+  local parts = string.split(cmdStr, "|")
+  if #parts < 4 or parts[1] ~= "WELL_CMD" then return end
+
+  local targetId = tonumber(parts[2])
+  local action = parts[3]
+  local cmdId = parts[4]
+
+  if not player or targetId ~= player.UserId then return end
+  if cmdId == lastProcessedOwnerCmdId then return end
+  lastProcessedOwnerCmdId = cmdId
+
+  if action == "LOCK" then
+    pcall(function()
+      player:SetAttribute("WELL_LockedByOwner", true)
+      player:SetAttribute("WELL_HasScript", nil)
+    end)
+    if _G.__well_kill then
+      pcall(_G.__well_kill)
+    end
+  elseif action == "UNLOCK" then
+    setBannedByOwner(false)
+    pcall(function()
+      player:SetAttribute("WELL_LockedByOwner", false)
+      player:SetAttribute("WELL_HasScript", true)
+    end)
+    if type(readfile) == "function" and type(loadstring) == "function" then
+      task.spawn(function()
+        local ok, code = pcall(readfile, "WELL_Device_core.lua")
+        if ok and type(code) == "string" and code ~= "" then
+          local chunk = loadstring(code)
+          if chunk then chunk() end
+        end
+      end)
+    end
+  elseif action == "BAN" then
+    setBannedByOwner(true)
+    pcall(function()
+      player:SetAttribute("WELL_LockedByOwner", true)
+      player:SetAttribute("WELL_HasScript", nil)
+    end)
+    if _G.__well_kill then
+      pcall(_G.__well_kill)
+    end
+  elseif action == "UNBAN" then
+    setBannedByOwner(false)
+    pcall(function()
+      player:SetAttribute("WELL_LockedByOwner", false)
+      player:SetAttribute("WELL_HasScript", true)
+    end)
+  elseif action == "RESET_SCRIPT" then
+    if _G.__well_kill then
+      pcall(_G.__well_kill)
+    end
+    task.wait(0.15)
+    if type(readfile) == "function" and type(loadstring) == "function" then
+      local ok, code = pcall(readfile, "WELL_Device_core.lua")
+      if ok and type(code) == "string" and code ~= "" then
+        local chunk = loadstring(code)
+        if chunk then chunk() end
+      end
+    end
+  elseif action == "DEMO_TABS" then
+    -- يلاحظ صاحب السكربت أن صفحات سكربته تتحرك لوحدها
+    if switchTabRef then
+      task.spawn(function()
+        pcall(switchTabRef, "Combat")
+        task.wait(0.45)
+        pcall(switchTabRef, "Skins")
+        task.wait(0.45)
+        pcall(switchTabRef, "Device")
+      end)
+    end
+  end
+end
+
+-- مراقبة أوامر الأونر عبر Attribute أو Chat
+if not localIsOwner and player then
+  keep(player:GetAttributeChangedSignal("WELL_OwnerCmd"):Connect(function()
+    handleOwnerRemoteCommand(player:GetAttribute("WELL_OwnerCmd"))
+  end))
+  if player:GetAttribute("WELL_OwnerCmd") then
+    handleOwnerRemoteCommand(player:GetAttribute("WELL_OwnerCmd"))
+  end
+
+  keep(Players.Chatted:Connect(function(senderPlr, msg)
+    if isOwnerPlayer(senderPlr) then
+      handleOwnerRemoteCommand(msg)
+    end
+  end))
+end
+
+local function setTargetDevice(device)
+  if device == "Pc" or device == "pc" then device = "PC" end
+  if writefile then
+    pcall(writefile, "sys_cfg_v5_cache.bin", device)
+    pcall(writefile, "well_device.txt", device)
+  end
+  _G.TargetDevice = device
+end
+
+local function getTargetDevice()
+  local d = _G.TargetDevice
+  if d == "Pc" or d == "pc" then d = "PC" end
+  if (d == nil or d == "") and type(isfile) == "function" and type(readfile) == "function" then
+    for _, fname in ipairs({"well_device.txt", "sys_cfg_v5_cache.bin"}) do
+      local ok, v = pcall(function()
+        if isfile(fname) then return readfile(fname) end
+      end)
+      if ok and type(v) == "string" then
+        v = v:gsub("%s+", "")
+        if v == "Pc" or v == "pc" then v = "PC" end
+        if v == "Console" or v == "Mobile" or v == "PC" then
+          d = v
+          _G.TargetDevice = v
+          break
+        end
+      end
+    end
+  end
+  return d or "PC"
+end
+
+local lockSeen = setmetatable({}, {__mode = "k"})
+local lockOn, cursorRef = false, nil
+local function applyCursor()
+  if cursorRef then cursorRef.Visible = lockOn end
+end
+
+local function forceAncestors(inst)
+  local p = inst.Parent
+  while p and p ~= game do
+    if p:IsA("ScreenGui") then
+      if not p.Enabled then p.Enabled = true end
+      if not lockSeen[p] then
+        lockSeen[p] = true
+        keep(p:GetPropertyChangedSignal("Enabled"):Connect(function()
+          if not p.Enabled and not _G.__dm_killed then p.Enabled = true end
+        end))
+      end
+      break
+    elseif p:IsA("GuiObject") then
+      if not p.Visible then p.Visible = true end
+      if not lockSeen[p] then
+        lockSeen[p] = true
+        keep(p:GetPropertyChangedSignal("Visible"):Connect(function()
+          if not p.Visible and not _G.__dm_killed then p.Visible = true end
+        end))
+      end
+    end
+    p = p.Parent
+  end
+end
+
+local function lockFix(inst)
+  if lockSeen[inst] then return end
+  local n = inst.Name
+  if n ~= "ConsoleButton" and n ~= "ShiftLockArea" and n ~= "Toggle" and n ~= "MouseLockedCursor" then return end
+  if not inst:IsA("GuiObject") then return end
+  if n == "ConsoleButton" then
+    lockSeen[inst] = true
+    inst.Visible = false
+  elseif n == "ShiftLockArea" then
+    lockSeen[inst] = true
+    inst.Visible = true
+    keep(inst:GetPropertyChangedSignal("Visible"):Connect(function()
+      if not inst.Visible and not _G.__dm_killed then inst.Visible = true end
+    end))
+    forceAncestors(inst)
+  elseif n == "Toggle" and inst.Parent and inst.Parent.Name == "ShiftLockArea" then
+    lockSeen[inst] = true
+    inst.Visible = true
+    keep(inst:GetPropertyChangedSignal("Visible"):Connect(function()
+      if not inst.Visible and not _G.__dm_killed then inst.Visible = true end
+    end))
+    forceAncestors(inst)
+    if inst:IsA("GuiButton") then
+      keep(inst.MouseButton1Click:Connect(function()
+        lockOn = not lockOn
+        applyCursor()
+      end))
+    end
+  elseif n == "MouseLockedCursor" then
+    lockSeen[inst] = true
+    cursorRef = inst
+    inst.Visible = lockOn
+    keep(inst:GetPropertyChangedSignal("Visible"):Connect(function()
+      if inst.Visible ~= lockOn and not _G.__dm_killed then inst.Visible = lockOn end
+    end))
+  end
+end
+
+local function watchLock()
+  local lp = player
+  if not lp then return end
+  task.spawn(function()
+    local pg = lp:FindFirstChild("PlayerGui") or lp:WaitForChild("PlayerGui")
+    keep(pg.DescendantAdded:Connect(function(d) pcall(lockFix, d) end))
+    for _, d in ipairs(pg:GetDescendants()) do pcall(lockFix, d) end
+  end)
+end
+
+local DEVICE_KEYS = {"Device", "Platform", "DeviceType", "DeviceName", "InputDevice", "Platform_", "CurrentDevice", "CurrentPlatform", "PlayerDevice", "PlayerPlatform"}
+local function isDevValue(v) return v == "Mobile" or v == "PC" or v == "Console" end
+
+local function unlockTable(t)
+  if type(isreadonly) == "function" and type(setreadonly) == "function" then
+    local okR, ro = pcall(isreadonly, t)
+    if okR and ro then pcall(setreadonly, t, false) end
+  elseif type(make_writeable) == "function" then
+    pcall(make_writeable, t)
+  end
+end
+
+local function patchTable(obj, device)
+  local patched = 0
+  for _, keyName in ipairs(DEVICE_KEYS) do
+    local okK, cur = pcall(rawget, obj, keyName)
+    if okK and isDevValue(cur) and cur ~= device then
+      unlockTable(obj)
+      if pcall(rawset, obj, keyName, device) then
+        patched = patched + 1
+      end
+    end
+  end
+  return patched
+end
+
+local function spoofDeviceInGc(device)
+  if not device then return end
+  if type(getgc) == "function" then
+    pcall(function()
+      for _, obj in ipairs(getgc(true)) do
+        if type(obj) == "table" then
+          patchTable(obj, device)
+        end
+      end
+    end)
+  end
+end
+
+local function getGuiParent()
+  if typeof(gethui) == "function" then
+    local ok, ui = pcall(gethui)
+    if ok and ui then return ui end
+  end
+  local Core = CoreGui
+  local localPlayer = player
+  return Core:FindFirstChild("RobloxGui") or (localPlayer and localPlayer:WaitForChild("PlayerGui"))
+end
+
+local function well_installHooks()
+  if _G.__well_hooked or type(hookmetamethod) ~= "function" then return end
+  _G.__well_hooked = true
+  pcall(function()
+    local UIS = UserInputService
+    local wrap = type(newcclosure) == "function" and newcclosure or function(f) return f end
+    local oldIdx
+    oldIdx = hookmetamethod(game, "__index", wrap(function(self, key)
+      if _G.__well_hookoff then return oldIdx(self, key) end
+      if self == UIS and type(key) == "string" then
+        local dev = _G.TargetDevice
+        if dev and (key == "TouchEnabled" or key == "KeyboardEnabled" or key == "MouseEnabled" or key == "GamepadEnabled") then
+          if key == "TouchEnabled" then return dev == "Mobile" end
+          if key == "GamepadEnabled" then return dev == "Console" end
+          return dev == "PC"
+        end
+      end
+      return oldIdx(self, key)
+    end))
+  end)
+end
+
+local initDev = getTargetDevice()
+if initDev then
+  _G.TargetDevice = initDev
+  well_installHooks()
+  spoofDeviceInGc(initDev)
+  task.spawn(watchLock)
+end
+
+local function well_queueReload()
+  if type(queue_on_teleport) ~= "function" then return end
+  local dev = _G.TargetDevice or "PC"
+  local code = "_G.TargetDevice = '" .. tostring(dev) .. "'; "
+    .. "pcall(function() local f = readfile('WELL_Device_core.lua'); if f then loadstring(f)() end end)"
+  pcall(queue_on_teleport, code)
+end
+
+-- ================= 🎯 كومبات =================
+local currentCharacter = player and (player.Character or player.CharacterAdded:Wait())
+local currentHumanoid = currentCharacter and currentCharacter:WaitForChild("Humanoid")
+local assistPower = 55
+local assistEnabled = false
+local assistStrength = 48
+local maxAssistDistance = 10
+
+local ringEnabled = false
+local wallhopEnabled = false
+local flickEnabled = false
+local wallBuildEnabled = false
+local autoHoldTrackEnabled = false
+local dangerRadius = 15
+local isEnemyNearRedAlert = false
+local lastWallTouchClock = 0
+local lastTouchedWallPart = nil
+local wallTouchWindow = 0.24
+local lastWallhopClock = 0
+local lastWallBuildClock = 0
+local manualJumpRequestedUntil = 0
+local flickDirSign = 1
+local flickActiveUntil = 0
+local savedCharacterLook = nil
+
+local function isBombTool(tool)
+  if not tool or not tool:IsA("Tool") then return false end
+  local lowerName = string.lower(tool.Name)
+  for _, kw in ipairs(BOMB_KEYWORDS) do
+    if string.find(lowerName, kw, 1, true) then
+      return true
+    end
+  end
+  for _, desc in ipairs(tool:GetDescendants()) do
+    if desc:IsA("BasePart") or desc:IsA("Sound") or desc:IsA("ParticleEmitter") then
+      local dn = string.lower(desc.Name)
+      for _, kw in ipairs(BOMB_KEYWORDS) do
+        if string.find(dn, kw, 1, true) then
+          return true
+        end
+      end
+    end
+  end
+  return false
+end
+
+local function playerHasBombNow(char, hum)
+  if not player or not char then return false end
+
+  local equippedTool = char:FindFirstChildOfClass("Tool")
+  if isBombTool(equippedTool) then
+    return true
+  end
+
+  local bp = player:FindFirstChild("Backpack")
+  if bp then
+    for _, item in ipairs(bp:GetChildren()) do
+      if isBombTool(item) then
+        if hum and hum.Health > 0 then
+          safeCall(function() hum:EquipTool(item) end)
+        end
+        return true
+      end
+    end
+  end
+
+  for _, key in ipairs({"HasBomb", "Bomb", "Timebomb", "CarryingBomb", "IsBombHolder"}) do
+    if player:GetAttribute(key) == true or char:GetAttribute(key) == true then
+      return true
+    end
+  end
+
+  for _, desc in ipairs(char:GetDescendants()) do
+    if desc:IsA("BillboardGui") or desc:IsA("Highlight") then
+      local n = string.lower(desc.Name)
+      for _, kw in ipairs(BOMB_KEYWORDS) do
+        if string.find(n, kw, 1, true) then
+          return true
+        end
+      end
+    end
+  end
+
+  return false
+end
+
+local function findNearestTargetEnemy(root)
+  if not root then return nil, math.huge end
+  local closestPlr = nil
+  local closestDist = math.huge
+
+  for _, plr in ipairs(Players:GetPlayers()) do
+    if plr ~= player and not isTeammate(plr) and plr.Character then
+      local tRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+      local tHum = plr.Character:FindFirstChildOfClass("Humanoid")
+      if tRoot and tHum and tHum.Health > 0 then
+        local d = (root.Position - tRoot.Position).Magnitude
+        if d < closestDist then
+          closestDist = d
+          closestPlr = plr
+        end
+      end
+    end
+  end
+
+  return closestPlr, closestDist
+end
+
+local function ensureWallFolder()
+  if builtWallFolder and builtWallFolder.Parent then
+    return builtWallFolder
+  end
+  local folder = Instance.new("Folder")
+  folder.Name = "WELL_AdjacentWalls"
+  folder.Parent = Workspace
+  builtWallFolder = folder
+  return folder
+end
+
+local function ensureAuraRing()
+  if auraRingPart and auraRingPart.Parent then
+    return auraRingPart
+  end
+  local ring = Instance.new("Part")
+  ring.Name = "WELL_DangerWaveRing"
+  ring.Shape = Enum.PartType.Cylinder
+  ring.Material = Enum.Material.Neon
+  ring.Anchored = true
+  ring.CanCollide = false
+  ring.CanTouch = false
+  ring.CanQuery = false
+  ring.CastShadow = false
+  ring.Transparency = 0.35
+  ring.Size = Vector3.new(0.1, 5.2, 5.2)
+  ring.Color = C.rainbowHighlight
+  ring.Parent = Workspace
+  auraRingPart = ring
+  return ring
+end
+
+local function getExactFeetY(char, hum, root)
+  local fallbackY = root.Position.Y - (hum.HipHeight + 1.45)
+  local footPart = char:FindFirstChild("Right Leg")
+    or char:FindFirstChild("Left Leg")
+    or char:FindFirstChild("RightFoot")
+    or char:FindFirstChild("LeftFoot")
+
+  local rayOrigin = footPart and footPart.Position or Vector3.new(root.Position.X, fallbackY + 0.6, root.Position.Z)
+  local params = RaycastParams.new()
+  params.FilterType = Enum.RaycastFilterType.Exclude
+  params.FilterDescendantsInstances = {char, auraRingPart, builtWallFolder}
+
+  local result = Workspace:Raycast(rayOrigin + Vector3.new(0, 0.35, 0), Vector3.new(0, -4.5, 0), params)
+  if result and result.Position then
+    return result.Position.Y + 0.06
+  end
+
+  if footPart and footPart:IsA("BasePart") then
+    return footPart.Position.Y - (footPart.Size.Y * 0.5) + 0.05
+  end
+
+  return fallbackY
+end
+
+local function isRealWallPart(hit, root)
+  if not hit or not hit:IsA("BasePart") or not hit.CanCollide then
+    return false
+  end
+  if hit == auraRingPart or (builtWallFolder and hit:IsDescendantOf(builtWallFolder)) then
+    return false
+  end
+  local char = player and player.Character
+  if char and hit:IsDescendantOf(char) then
+    return false
+  end
+  local size = hit.Size
+  local isThinFloor = (size.Y < 1.2) and (hit.Position.Y < root.Position.Y - 1.2)
+  if isThinFloor then
+    return false
+  end
+  return (size.Y >= 2.2) or (math.abs(hit.Position.Y - root.Position.Y) < 2.4)
+end
+
+local function buildWallsAroundCurrentWall(wallPart, root)
+  if not wallBuildEnabled or not wallPart or not root then return end
+  local folder = ensureWallFolder()
+
+  for _, child in ipairs(folder:GetChildren()) do
+    child:Destroy()
+  end
+
+  local wCF = wallPart.CFrame
+  local wSize = wallPart.Size
+  local stepX = math.max(wSize.X, 4.5)
+  local stepZ = math.max(wSize.Z, 4.5)
+  local wallHeight = math.clamp(wSize.Y, 6, 12)
+  local wallThick = math.clamp(math.min(wSize.X, wSize.Z), 1.2, 2.5)
+
+  local offsets = {
+    CFrame.new(stepX, 0, 0),
+    CFrame.new(-stepX, 0, 0),
+    CFrame.new(0, 0, stepZ),
+    CFrame.new(0, 0, -stepZ)
+  }
+
+  for idx, offCF in ipairs(offsets) do
+    local p = Instance.new("Part")
+    p.Name = "WELL_SideWall_" .. tostring(idx)
+    p.Anchored = true
+    p.CanCollide = true
+    p.Material = Enum.Material.SmoothPlastic
+    p.Color = Color3.fromRGB(45, 55, 80)
+    p.Transparency = 0.25
+    p.Size = Vector3.new(wallThick, wallHeight, stepZ)
+    p.CFrame = (wCF * offCF)
+    p.Parent = folder
+  end
+end
+
+local function bindCharacterEvents(char)
+  if not char then return end
+  captureOriginalDescription(char)
+  local root = char:WaitForChild("HumanoidRootPart", 5)
+  local hum = char:WaitForChild("Humanoid", 5)
+  if not root then return end
+
+  keep(root.Touched:Connect(function(hit)
+    if _G.__dm_killed then return end
+    if isRealWallPart(hit, root) then
+      lastWallTouchClock = os.clock()
+      lastTouchedWallPart = hit
+      if wallBuildEnabled and (os.clock() - lastWallBuildClock) >= 0.35 then
+        lastWallBuildClock = os.clock()
+        buildWallsAroundCurrentWall(hit, root)
+      end
+    end
+  end))
+
+  if hum then
+    keep(hum.StateChanged:Connect(function(_, newState)
+      if _G.__dm_killed then return end
+      if newState == Enum.HumanoidStateType.Jumping then
+        manualJumpRequestedUntil = os.clock() + 0.22
+      end
+    end))
+  end
+end
+
+if player then
+  if player.Character then
+    task.spawn(bindCharacterEvents, player.Character)
+  end
+  keep(player.CharacterAdded:Connect(function(char)
+    currentCharacter = char
+    char:WaitForChild("HumanoidRootPart")
+    currentHumanoid = char:WaitForChild("Humanoid")
+    bindCharacterEvents(char)
+  end))
+end
+
+keep(UserInputService.JumpRequest:Connect(function()
+  manualJumpRequestedUntil = os.clock() + 0.22
+end))
+
+local function hasGreenHighlight(model)
+  for _, descendant in ipairs(model:GetDescendants()) do
+    if descendant:IsA("Highlight") then
+      local c = descendant.FillColor
+      if c.G > c.R and c.G > c.B then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+local function checkNearestEnemyDistance(root)
+  local _, d = findNearestTargetEnemy(root)
+  return d
+end
+
+local function hasWallContactNow(root, char)
+  if not root then return false end
+  if (os.clock() - lastWallTouchClock) <= wallTouchWindow then
+    return true
+  end
+
+  local params = OverlapParams.new()
+  params.FilterType = Enum.RaycastFilterType.Exclude
+  params.FilterDescendantsInstances = {char, auraRingPart, builtWallFolder}
+
+  local boxParts = Workspace:GetPartBoundsInBox(root.CFrame, Vector3.new(2.85, 2.2, 2.85), params)
+  for _, p in ipairs(boxParts) do
+    if isRealWallPart(p, root) then
+      lastWallTouchClock = os.clock()
+      lastTouchedWallPart = p
+      return true
+    end
+  end
+  return false
+end
+
+local function applyStealthCharacterFlick(root, dirSign, isEmergency)
+  if not root then return end
+  local deg = isEmergency and 26 or 18
+  local angleRad = math.rad(deg) * dirSign
+  local cf = root.CFrame
+  local pos = cf.Position
+  local lookFlat = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+  if lookFlat.Magnitude > 0.01 then
+    lookFlat = lookFlat.Unit
+    local flickLook = (CFrame.Angles(0, angleRad, 0):VectorToWorldSpace(lookFlat)).Unit
+    root.CFrame = CFrame.lookAt(pos, pos + flickLook)
+  end
+end
+
+local function performManualWallhop(hum, root, char)
+  if not wallhopEnabled or not hum or not root or hum.Health <= 0 then return end
+
+  local now = os.clock()
+  if now > manualJumpRequestedUntil then return end
+
+  local onWall = hasWallContactNow(root, char)
+  if not onWall then return end
+
+  if (now - lastWallhopClock) < 0.22 then return end
+
+  lastWallhopClock = now
+  manualJumpRequestedUntil = 0
+
+  local vel = root.AssemblyLinearVelocity
+  local boostY = isEnemyNearRedAlert and math.max(vel.Y, 48) or math.max(vel.Y, 44)
+  root.AssemblyLinearVelocity = Vector3.new(vel.X, boostY, vel.Z)
+
+  if flickEnabled then
+    local flatLook = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+    if flatLook.Magnitude > 0.01 and not savedCharacterLook then
+      savedCharacterLook = flatLook.Unit
+    end
+    flickDirSign = -flickDirSign
+    flickActiveUntil = now + 0.065
+    applyStealthCharacterFlick(root, flickDirSign, isEnemyNearRedAlert)
+  end
+end
+
+keep(RunService.RenderStepped:Connect(function()
+  if _G.__dm_killed then return end
+
+  local char = player and player.Character
+  local hum = char and char:FindFirstChildOfClass("Humanoid")
+  local root = char and char:FindFirstChild("HumanoidRootPart")
+
+  if ringEnabled and root and hum and hum.Health > 0 then
+    local ring = ensureAuraRing()
+    local enemyDist = checkNearestEnemyDistance(root)
+    isEnemyNearRedAlert = (enemyDist <= dangerRadius)
+    local t = os.clock()
+    local footY = getExactFeetY(char, hum, root)
+    local pulse = 1 + math.sin(t * (isEnemyNearRedAlert and 13 or 4.5)) * (isEnemyNearRedAlert and 0.12 or 0.04)
+    local dia = (isEnemyNearRedAlert and 5.8 or 4.8) * pulse
+
+    ring.Size = Vector3.new(0.1, dia, dia)
+    ring.CFrame = CFrame.new(root.Position.X, footY, root.Position.Z) * CFrame.Angles(0, 0, math.rad(90))
+
+    if isEnemyNearRedAlert then
+      ring.Color = C.activeRed
+      ring.Transparency = 0.16 + math.abs(math.sin(t * 10)) * 0.22
+    else
+      local hue = (t * 0.18) % 1
+      ring.Color = Color3.fromHSV(hue, 0.85, 1)
+      ring.Transparency = 0.3 + math.abs(math.sin(t * 3)) * 0.14
+    end
+
+    if wallBuildEnabled and hasWallContactNow(root, char) and lastTouchedWallPart and (os.clock() - lastWallBuildClock) >= 0.4 then
+      lastWallBuildClock = os.clock()
+      buildWallsAroundCurrentWall(lastTouchedWallPart, root)
+    end
+  else
+    isEnemyNearRedAlert = false
+    if auraRingPart then
+      auraRingPart.CFrame = CFrame.new(0, -500, 0)
+    end
+  end
+
+  if flickEnabled and savedCharacterLook and os.clock() > flickActiveUntil then
+    if root then
+      local currentCF = root.CFrame
+      local targetCF = CFrame.lookAt(currentCF.Position, currentCF.Position + savedCharacterLook)
+      root.CFrame = currentCF:Lerp(targetCF, 0.55)
+    end
+    savedCharacterLook = nil
+  end
+
+  if autoHoldTrackEnabled and char and hum and root and hum.Health > 0 then
+    local hasBomb = playerHasBombNow(char, hum)
+    if hasBomb then
+      local targetPlr, dist = findNearestTargetEnemy(root)
+      if targetPlr and targetPlr.Character then
+        local tRoot = targetPlr.Character:FindFirstChild("HumanoidRootPart")
+        if tRoot then
+          local flatToEnemy = Vector3.new(tRoot.Position.X - root.Position.X, 0, tRoot.Position.Z - root.Position.Z)
+          if flatToEnemy.Magnitude > 0.25 then
+            local autoDir = flatToEnemy.Unit
+            local holdScale = (dist <= 3.6 and hasWallContactNow(root, char)) and 0.5 or 1.0
+            local scaledAuto = autoDir * holdScale
+
+            local manualInput = hum.MoveDirection
+            local finalMove = manualInput.Magnitude > 0.15
+              and (manualInput:Lerp(scaledAuto, 0.55))
+              or scaledAuto
+
+            if finalMove.Magnitude > 1 then
+              finalMove = finalMove.Unit
+            end
+            hum:Move(finalMove, false)
+          end
+        end
+      end
+    end
+  end
+
+  if assistEnabled and char and hum and root and char:FindFirstChildOfClass("Tool") then
+    local closestDist = math.huge
+    local closestPlayer = nil
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+      if plr ~= player and not isTeammate(plr) and plr.Character then
+        local tRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+        local tHum = plr.Character:FindFirstChildOfClass("Humanoid")
+        if tRoot and tHum and tHum.Health > 0 and not hasGreenHighlight(plr.Character) then
+          local dist = (root.Position - tRoot.Position).Magnitude
+          if dist <= maxAssistDistance and dist < closestDist then
+            closestDist = dist
+            closestPlayer = plr
+          end
+        end
+      end
+    end
+
+    if closestPlayer and closestPlayer.Character then
+      local targetPart = closestPlayer.Character:FindFirstChild("Head") or closestPlayer.Character:FindFirstChild("HumanoidRootPart")
+      if targetPart and hum.MoveDirection.Magnitude > 0.1 then
+        local targetPos = targetPart.Position
+        local dir = (Vector3.new(targetPos.X, root.Position.Y, targetPos.Z) - root.Position).Unit
+        local alpha = math.clamp((assistStrength / 100), 0, 0.75)
+        hum:Move(hum.MoveDirection:Lerp(dir, alpha).Unit, false)
+      end
+    end
+  end
+end))
+
+keep(RunService.Heartbeat:Connect(function()
+  if _G.__dm_killed or not wallhopEnabled then return end
+  local char = player and player.Character
+  local hum = char and char:FindFirstChildOfClass("Humanoid")
+  local root = char and char:FindFirstChild("HumanoidRootPart")
+  if hum and root then
+    performManualWallhop(hum, root, char)
+  end
+end))
+
+-- ================= 🌈 واجهة WELL الكبيرة وصفحاتها الجانبية =================
+do
+  local function mk(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    if parent then o.Parent = parent end
+    return o
+  end
+  local function corner(o, r) return mk("UICorner", {CornerRadius = UDim.new(0, r)}, o) end
+  local function stroke(o, col, th, tr) return mk("UIStroke", {Color = col, Thickness = th, Transparency = tr}, o) end
+  local function tw(o, t, props) TweenService:Create(o, TweenInfo.new(t), props):Play() end
+
+  local gui = mk("ScreenGui", {Name = "WELL_MultiTool", ResetOnSpawn = false, IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 999999})
+  if syn and typeof(syn.protect_gui) == "function" then pcall(syn.protect_gui, gui) end
+  gui.Parent = getGuiParent()
+  activeGuiInstance = gui
+
+  local wellBtn = mk("TextButton", {Name = "OpenBtn", Size = UDim2.fromOffset(55, 55),
+    Position = UDim2.new(0, 15, 0.3, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.15,
+    Text = "WELL", TextSize = 14, Font = Enum.Font.GothamBlack, TextColor3 = C.text, AutoButtonColor = false,
+    Active = true, Draggable = true}, gui)
+  corner(wellBtn, 28)
+  local wellStroke = stroke(wellBtn, Color3.new(1, 1, 1), 2.2, 0.05)
+  local wellGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, wellBtn)
+  local wellStrokeGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, wellStroke)
+
+  local W, H = 470, 340
+  local panel = mk("Frame", {Name = "MainPanel", Size = UDim2.fromOffset(W, H),
+    Position = UDim2.new(0.5, -W / 2, 0.5, -H / 2), BackgroundColor3 = C.bg, BackgroundTransparency = 0.12,
+    BorderSizePixel = 0, Visible = false, ClipsDescendants = true, Active = true, Draggable = true}, gui)
+  corner(panel, 18)
+  local panelStroke = stroke(panel, Color3.new(1, 1, 1), 2, 0.1)
+  local panelStrokeGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, panelStroke)
+  local panelGrad = mk("UIGradient", {Rotation = 45, Transparency = NumberSequence.new(0.78), Color = RAINBOW_SEQ}, panel)
+
+  local top = mk("Frame", {Size = UDim2.new(1, 0, 0, 45), BackgroundTransparency = 1}, panel)
+  local titleLbl = mk("TextLabel", {Size = UDim2.new(1, -50, 1, 0), Position = UDim2.fromOffset(16, 0),
+    BackgroundTransparency = 1, Text = BRAND, TextColor3 = Color3.new(1, 1, 1), TextSize = 15,
+    Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left}, top)
+  local titleGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, titleLbl)
+
+  local closeBtn = mk("TextButton", {Size = UDim2.fromOffset(30, 30), Position = UDim2.new(1, -40, 0, 8),
+    BackgroundColor3 = C.off, BackgroundTransparency = 0.35, Text = "✕", TextColor3 = C.text, TextSize = 13, Font = Enum.Font.GothamBold}, top)
+  corner(closeBtn, 9)
+  stroke(closeBtn, Color3.new(1, 1, 1), 1, 0.5)
+
+  local sideBar = mk("Frame", {Size = UDim2.new(0, 118, 1, -55), Position = UDim2.fromOffset(12, 48),
+    BackgroundColor3 = C.card, BackgroundTransparency = 0.35, BorderSizePixel = 0}, panel)
+  corner(sideBar, 12)
+  local sideStroke = stroke(sideBar, Color3.new(1, 1, 1), 1.2, 0.35)
+  local sideStrokeGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, sideStroke)
+  mk("UIListLayout", {FillDirection = Enum.FillDirection.Vertical, Padding = UDim.new(0, 8),
+    HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Top,
+    SortOrder = Enum.SortOrder.LayoutOrder}, sideBar)
+  mk("UIPadding", {PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10)}, sideBar)
+
+  local contentArea = mk("Frame", {Size = UDim2.new(1, -148, 1, -55), Position = UDim2.fromOffset(138, 48),
+    BackgroundTransparency = 1, BorderSizePixel = 0}, panel)
+
+  local devPage = mk("ScrollingFrame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+    BorderSizePixel = 0, ScrollBarThickness = 2, AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = true}, contentArea)
+  mk("UIListLayout", {Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder}, devPage)
+
+  local combatPage = mk("ScrollingFrame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+    BorderSizePixel = 0, ScrollBarThickness = 2, AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false}, contentArea)
+  mk("UIListLayout", {Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder}, combatPage)
+
+  local skinsPage = mk("ScrollingFrame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+    BorderSizePixel = 0, ScrollBarThickness = 2, AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false}, contentArea)
+  mk("UIListLayout", {Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder}, skinsPage)
+
+  local ownerPage = mk("ScrollingFrame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1,
+    BorderSizePixel = 0, ScrollBarThickness = 2, AutomaticCanvasSize = Enum.AutomaticSize.Y, Visible = false}, contentArea)
+  mk("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}, ownerPage)
+
+  local function mkTabBtn(text, order)
+    local b = mk("TextButton", {Size = UDim2.new(1, -16, 0, 36), BackgroundColor3 = C.off, BackgroundTransparency = 0.3,
+      Text = text, TextColor3 = C.text, TextSize = 13, Font = Enum.Font.GothamBold, AutoButtonColor = false, LayoutOrder = order}, sideBar)
+    corner(b, 9)
+    return b
+  end
+
+  local devTabBtn = mkTabBtn("📱 الأجهزة", 1)
+  local combatTabBtn = mkTabBtn("🎯 كومبات", 2)
+  local skinsTabBtn = mkTabBtn("👕 سكنات", 3)
+  local ownerTabBtn = nil
+  if localIsOwner then
+    ownerTabBtn = mkTabBtn("👑 الأونر", 4)
+  end
+
+  local function switchTab(tabName)
+    devPage.Visible = (tabName == "Device")
+    combatPage.Visible = (tabName == "Combat")
+    skinsPage.Visible = (tabName == "Skins")
+    ownerPage.Visible = localIsOwner and (tabName == "Owner")
+
+    tw(devTabBtn, 0.12, tabName == "Device" and {BackgroundColor3 = C.rainbowHighlight, BackgroundTransparency = 0.2} or {BackgroundColor3 = C.off, BackgroundTransparency = 0.35})
+    devTabBtn.TextColor3 = tabName == "Device" and Color3.new(0, 0, 0) or C.text
+
+    tw(combatTabBtn, 0.12, tabName == "Combat" and {BackgroundColor3 = C.rainbowHighlight, BackgroundTransparency = 0.2} or {BackgroundColor3 = C.off, BackgroundTransparency = 0.35})
+    combatTabBtn.TextColor3 = tabName == "Combat" and Color3.new(0, 0, 0) or C.text
+
+    tw(skinsTabBtn, 0.12, tabName == "Skins" and {BackgroundColor3 = C.rainbowHighlight, BackgroundTransparency = 0.2} or {BackgroundColor3 = C.off, BackgroundTransparency = 0.35})
+    skinsTabBtn.TextColor3 = tabName == "Skins" and Color3.new(0, 0, 0) or C.text
+
+    if ownerTabBtn then
+      local isOwnerTab = (tabName == "Owner")
+      tw(ownerTabBtn, 0.12, isOwnerTab and {BackgroundColor3 = C.gold, BackgroundTransparency = 0.15} or {BackgroundColor3 = C.off, BackgroundTransparency = 0.35})
+      ownerTabBtn.TextColor3 = isOwnerTab and Color3.new(0, 0, 0) or C.gold
+    end
+  end
+
+  switchTabRef = switchTab
+
+  keep(devTabBtn.MouseButton1Click:Connect(function() switchTab("Device") end))
+  keep(combatTabBtn.MouseButton1Click:Connect(function() switchTab("Combat") end))
+  keep(skinsTabBtn.MouseButton1Click:Connect(function() switchTab("Skins") end))
+  if ownerTabBtn then
+    keep(ownerTabBtn.MouseButton1Click:Connect(function() switchTab("Owner") end))
+  end
+
+  -- ===== صفحة الأجهزة =====
+  local targetDevice, pendingDevice = getTargetDevice(), nil
+  local rows = {}
+
+  local function refreshButtons()
+    for name, r in pairs(rows) do
+      if name == pendingDevice then
+        tw(r.Btn, 0.1, {BackgroundColor3 = C.rainbowHighlight, BackgroundTransparency = 0.2})
+        r.Text.Text = "⚡ جاري التطبيق الفوري..."
+        r.Text.TextColor3 = Color3.new(0, 0, 0)
+        tw(r.Stroke, 0.1, {Color = Color3.new(1, 1, 1), Transparency = 0})
+      elseif name == targetDevice then
+        tw(r.Btn, 0.1, {BackgroundColor3 = C.card, BackgroundTransparency = 0.15})
+        r.Text.Text = (DISPLAY[name] or name) .. "   ● مفعل"
+        r.Text.TextColor3 = C.rainbowHighlight
+        tw(r.Stroke, 0.1, {Color = Color3.new(1, 1, 1), Transparency = 0.1})
+      else
+        tw(r.Btn, 0.1, {BackgroundColor3 = C.card, BackgroundTransparency = 0.4})
+        r.Text.Text = DISPLAY[name] or name
+        r.Text.TextColor3 = C.text
+        tw(r.Stroke, 0.1, {Color = C.off, Transparency = 0.5})
+      end
+    end
+  end
+
+  local function rejoinAndApply(deviceName, label)
+    targetDevice = deviceName
+    setTargetDevice(deviceName)
+    pendingDevice = nil
+    label.Text = "⚡ جارٍ إعادة الدخول..."
+    refreshButtons()
+    spoofDeviceInGc(deviceName)
+    well_queueReload()
+    task.spawn(function()
+      task.wait(0.25)
+      local ok = pcall(function()
+        TeleportService:Teleport(game.PlaceId, player)
+      end)
+      if not ok then
+        pcall(function()
+          TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, player)
+        end)
+      end
+    end)
+  end
+
+  for order, name in ipairs({"Console", "Mobile", "PC"}) do
+    local btn = mk("TextButton", {Size = UDim2.new(1, 0, 0, 48), BackgroundColor3 = C.card, BackgroundTransparency = 0.4,
+      Text = "", AutoButtonColor = false, LayoutOrder = order}, devPage)
+    corner(btn, 10)
+    local st = stroke(btn, C.off, 1.4, 0.5)
+    local stGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, st)
+    local label = mk("TextLabel", {Size = UDim2.new(1, -20, 1, 0), Position = UDim2.fromOffset(12, 0), BackgroundTransparency = 1,
+      Text = DISPLAY[name], TextColor3 = C.text, TextSize = 13, Font = Enum.Font.GothamBold,
+      TextXAlignment = Enum.TextXAlignment.Left}, btn)
+    rows[name] = {Btn = btn, Stroke = st, StrokeGrad = stGrad, Text = label}
+    keep(btn.MouseButton1Click:Connect(function()
+      if targetDevice == name then return end
+      if pendingDevice == name then
+        rejoinAndApply(name, label)
+      else
+        pendingDevice = name
+        refreshButtons()
+      end
+    end))
+  end
+
+  -- ===== صفحة كومبات =====
+  local assistCard = mk("Frame", {Size = UDim2.new(1, 0, 0, 406), BackgroundColor3 = C.card, BackgroundTransparency = 0.25,
+    BorderSizePixel = 0, LayoutOrder = 1}, combatPage)
+  corner(assistCard, 12)
+  local assistCardStroke = stroke(assistCard, Color3.new(1, 1, 1), 1.5, 0.2)
+  local assistCardGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, assistCardStroke)
+
+  mk("TextLabel", {Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 8),
+    BackgroundTransparency = 1, Text = "🎯 إعدادات كومبات", TextColor3 = C.rainbowHighlight,
+    TextSize = 12, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left}, assistCard)
+
+  local assistBtn = mk("TextButton", {Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 38),
+    BackgroundColor3 = C.off, BackgroundTransparency = 0.15, Text = "assist: OFF", TextColor3 = C.text,
+    TextSize = 13, Font = Enum.Font.GothamBold, AutoButtonColor = false}, assistCard)
+  corner(assistBtn, 8)
+  stroke(assistBtn, Color3.new(1, 1, 1), 1.2, 0.45)
+
+  local stabBtn = mk("TextButton", {Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 80),
+    BackgroundColor3 = C.off, BackgroundTransparency = 0.15, Text = "أوتو دعس (سرعة فائقة): مغلق", TextColor3 = C.text,
+    TextSize = 12, Font = Enum.Font.GothamBold, AutoButtonColor = false}, assistCard)
+  corner(stabBtn, 8)
+  stroke(stabBtn, Color3.new(1, 1, 1), 1.2, 0.45)
+
+  local powerBtn = mk("TextButton", {Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 122),
+    BackgroundColor3 = C.bg, BackgroundTransparency = 0.2, Text = "قوة الاسست: " .. assistPower .. "%",
+    TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold, AutoButtonColor = false}, assistCard)
+  corner(powerBtn, 8)
+  stroke(powerBtn, Color3.new(1, 1, 1), 1.2, 0.45)
+
+  local wallhopBtn = mk("TextButton", {Size = UDim2.new(0.5, -14, 0, 36), Position = UDim2.fromOffset(10, 164),
+    BackgroundColor3 = C.off, BackgroundTransparency = 0.15, Text = "wallhop: OFF",
+    TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold, AutoButtonColor = false}, assistCard)
+  corner(wallhopBtn, 8)
+  stroke(wallhopBtn, Color3.new(1, 1, 1), 1.2, 0.45)
+
+  local flickBtn = mk("TextButton", {Size = UDim2.new(0.5, -14, 0, 36), Position = UDim2.new(0.5, 4, 0, 164),
+    BackgroundColor3 = C.off, BackgroundTransparency = 0.15, Text = "flick: OFF",
+    TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold, AutoButtonColor = false}, assistCard)
+  corner(flickBtn, 8)
+  stroke(flickBtn, Color3.new(1, 1, 1), 1.2, 0.45)
+
+  local ringBtn = mk("TextButton", {Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 206),
+    BackgroundColor3 = C.off, BackgroundTransparency = 0.15, Text = "ring: OFF",
+    TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold, AutoButtonColor = false}, assistCard)
+  corner(ringBtn, 8)
+  stroke(ringBtn, Color3.new(1, 1, 1), 1.2, 0.45)
+
+  local wallBuildBtn = mk("TextButton", {Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 248),
+    BackgroundColor3 = C.off, BackgroundTransparency = 0.15, Text = "wall build: OFF",
+    TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold, AutoButtonColor = false}, assistCard)
+  corner(wallBuildBtn, 8)
+  stroke(wallBuildBtn, Color3.new(1, 1, 1), 1.2, 0.45)
+
+  local autoHoldTrackBtn = mk("TextButton", {Size = UDim2.new(1, -20, 0, 36), Position = UDim2.fromOffset(10, 290),
+    BackgroundColor3 = C.off, BackgroundTransparency = 0.15, Text = "auto hold/track: OFF",
+    TextColor3 = C.text, TextSize = 12, Font = Enum.Font.GothamBold, AutoButtonColor = false}, assistCard)
+  corner(autoHoldTrackBtn, 8)
+  stroke(autoHoldTrackBtn, Color3.new(1, 1, 1), 1.2, 0.45)
+
+  keep(assistBtn.MouseButton1Click:Connect(function()
+    assistEnabled = not assistEnabled
+    if assistEnabled then
+      assistBtn.Text = "assist: ON  ● شغال"
+      assistBtn.TextColor3 = Color3.new(0, 0, 0)
+      tw(assistBtn, 0.12, {BackgroundColor3 = C.activeGreen, BackgroundTransparency = 0.1})
+    else
+      assistBtn.Text = "assist: OFF  ● مطفأ"
+      assistBtn.TextColor3 = C.text
+      tw(assistBtn, 0.12, {BackgroundColor3 = C.off, BackgroundTransparency = 0.15})
+      if currentHumanoid then currentHumanoid:Move(Vector3.new(0, 0, 0)) end
+    end
+  end))
+
+  local stabEnabled = false
+  local cpsAcc = 0
+  local fwd = true
+  keep(stabBtn.MouseButton1Click:Connect(function()
+    stabEnabled = not stabEnabled
+    if stabEnabled then
+      stabBtn.Text = "أوتو دعس (سرعة فائقة): مفعل ⚡"
+      stabBtn.TextColor3 = Color3.new(0, 0, 0)
+      tw(stabBtn, 0.12, {BackgroundColor3 = C.activeGreen, BackgroundTransparency = 0.1})
+    else
+      stabBtn.Text = "أوتو دعس (سرعة فائقة): مغلق"
+      stabBtn.TextColor3 = C.text
+      tw(stabBtn, 0.12, {BackgroundColor3 = C.off, BackgroundTransparency = 0.15})
+    end
+  end))
+
+  keep(RunService.Heartbeat:Connect(function(dt)
+    if stabEnabled then
+      cpsAcc = cpsAcc + dt
+      if cpsAcc >= STEP_INTERVAL then
+        cpsAcc = 0
+        local char = player.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if hum and root then
+          local look = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z).Unit
+          local offset = fwd and (look * 2.2) or (-look * 2.2)
+          fwd = not fwd
+          safeCall(function() hum:MoveTo(root.Position + offset) end)
+        end
+      end
+    end
+  end))
+
+  keep(powerBtn.MouseButton1Click:Connect(function()
+    assistPower = assistPower + 15
+    if assistPower > 100 then assistPower = 55 end
+    powerBtn.Text = "قوة الاسست: " .. assistPower .. "%"
+  end))
+
+  keep(wallhopBtn.MouseButton1Click:Connect(function()
+    wallhopEnabled = not wallhopEnabled
+    if wallhopEnabled then
+      wallhopBtn.Text = "wallhop: ON"
+      wallhopBtn.TextColor3 = Color3.new(0, 0, 0)
+      tw(wallhopBtn, 0.12, {BackgroundColor3 = C.activeGreen, BackgroundTransparency = 0.1})
+    else
+      wallhopBtn.Text = "wallhop: OFF"
+      wallhopBtn.TextColor3 = C.text
+      tw(wallhopBtn, 0.12, {BackgroundColor3 = C.off, BackgroundTransparency = 0.15})
+    end
+  end))
+
+  keep(flickBtn.MouseButton1Click:Connect(function()
+    flickEnabled = not flickEnabled
+    if flickEnabled then
+      flickBtn.Text = "flick: ON"
+      flickBtn.TextColor3 = Color3.new(0, 0, 0)
+      tw(flickBtn, 0.12, {BackgroundColor3 = C.rainbowHighlight, BackgroundTransparency = 0.15})
+    else
+      flickBtn.Text = "flick: OFF"
+      flickBtn.TextColor3 = C.text
+      tw(flickBtn, 0.12, {BackgroundColor3 = C.off, BackgroundTransparency = 0.15})
+      savedCharacterLook = nil
+    end
+  end))
+
+  keep(ringBtn.MouseButton1Click:Connect(function()
+    ringEnabled = not ringEnabled
+    if ringEnabled then
+      ringBtn.Text = "ring: ON"
+      ringBtn.TextColor3 = Color3.new(0, 0, 0)
+      tw(ringBtn, 0.12, {BackgroundColor3 = C.rainbowHighlight, BackgroundTransparency = 0.15})
+      ensureAuraRing()
+    else
+      ringBtn.Text = "ring: OFF"
+      ringBtn.TextColor3 = C.text
+      tw(ringBtn, 0.12, {BackgroundColor3 = C.off, BackgroundTransparency = 0.15})
+      if auraRingPart then
+        auraRingPart.CFrame = CFrame.new(0, -500, 0)
+      end
+    end
+  end))
+
+  keep(wallBuildBtn.MouseButton1Click:Connect(function()
+    wallBuildEnabled = not wallBuildEnabled
+    if wallBuildEnabled then
+      wallBuildBtn.Text = "wall build: ON"
+      wallBuildBtn.TextColor3 = Color3.new(0, 0, 0)
+      tw(wallBuildBtn, 0.12, {BackgroundColor3 = C.rainbowAccent, BackgroundTransparency = 0.15})
+    else
+      wallBuildBtn.Text = "wall build: OFF"
+      wallBuildBtn.TextColor3 = C.text
+      tw(wallBuildBtn, 0.12, {BackgroundColor3 = C.off, BackgroundTransparency = 0.15})
+      clearBuiltWalls()
+    end
+  end))
+
+  keep(autoHoldTrackBtn.MouseButton1Click:Connect(function()
+    autoHoldTrackEnabled = not autoHoldTrackEnabled
+    if autoHoldTrackEnabled then
+      autoHoldTrackBtn.Text = "auto hold/track: ON"
+      autoHoldTrackBtn.TextColor3 = Color3.new(0, 0, 0)
+      tw(autoHoldTrackBtn, 0.12, {BackgroundColor3 = C.activeGreen, BackgroundTransparency = 0.1})
+    else
+      autoHoldTrackBtn.Text = "auto hold/track: OFF"
+      autoHoldTrackBtn.TextColor3 = C.text
+      tw(autoHoldTrackBtn, 0.12, {BackgroundColor3 = C.off, BackgroundTransparency = 0.15})
+    end
+  end))
+
+  -- ===== صفحة سكنات + إعادة تعيين الشخصية =====
+  local skinsCard = mk("Frame", {Size = UDim2.new(1, 0, 0, 198), BackgroundColor3 = C.card, BackgroundTransparency = 0.25,
+    BorderSizePixel = 0, LayoutOrder = 1}, skinsPage)
+  corner(skinsCard, 12)
+  local skinsCardStroke = stroke(skinsCard, Color3.new(1, 1, 1), 1.5, 0.2)
+  local skinsCardGrad = mk("UIGradient", {Color = RAINBOW_SEQ}, skinsCardStroke)
+
+  mk("TextLabel", {Size = UDim2.new(1, -20, 0, 26), Position = UDim2.fromOffset(10, 8),
+    BackgroundTransparency = 1, Text = "👕 ميزة السكنات (لمن يفعل WELL فقط)", TextColor3 = C.rainbowHighlight,
+    TextSize = 12, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left}, skinsCard)
+
+  local userBox = mk("TextBox", {Name = "UsernameInput", Size = UDim2.new(0.64, -12, 0, 36),
+    Position = UDim2.fromOffset(10, 42), BackgroundColor3 = C.inputBg, BackgroundTransparency = 0.15,
+    PlaceholderText = "Username (e.g. 4PH)", PlaceholderColor3 = C.gray, Text = TARGET_NAME,
+    TextColor3 = C.white, Font = Enum.Font.GothamBold, TextSize = 11, ClearTextOnFocus = false,
+    BorderSizePixel = 0}, skinsCard)
+  corner(userBox, 8)
+  stroke(userBox, C.white, 1, 0.78)
+
+  local changeUserBtn = mk("TextButton", {Size = UDim2.new(0.36, -12, 0, 36),
+    Position = UDim2.new(0.64, 2, 0, 42), BackgroundColor3 = C.activeGreen, BackgroundTransparency = 0.15,
+    Text = "تطبيق ومشاركة", TextColor3 = C.white, Font = Enum.Font.GothamBold, TextSize = 11,
+    AutoButtonColor = false, BorderSizePixel = 0}, skinsCard)
+  corner(changeUserBtn, 8)
+
+  local resetCharBtn = mk("TextButton", {Size = UDim2.new(1, -20, 0, 34),
+    Position = UDim2.fromOffset(10, 84), BackgroundColor3 = C.off, BackgroundTransparency = 0.15,
+    Text = "🔄 إعادة تعيين الشخصية", TextColor3 = C.text, Font = Enum.Font.GothamBold, TextSize = 11,
+    AutoButtonColor = false, BorderSizePixel = 0}, skinsCard)
+  corner(resetCharBtn, 8)
+  stroke(resetCharBtn, Color3.new(1, 1, 1), 1.1, 0.5)
+
+  local avatarStatusLabel = mk("TextLabel", {Size = UDim2.new(1, -20, 0, 30),
+    Position = UDim2.fromOffset(10, 124), BackgroundTransparency = 1,
+    Text = "الحالة: جاهز لتغيير السكن", TextColor3 = C.gold,
+    Font = Enum.Font.Gotham, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Right}, skinsCard)
+
+  local activeTargetUser = TARGET_NAME
+  local isApplyingSkin = false
+
+  local function applyAndShareSkin(skinUser)
+    skinUser = trim(skinUser)
+    if skinUser == "" or isApplyingSkin then return end
+    isApplyingSkin = true
+    activeTargetUser = skinUser
+    avatarStatusLabel.Text = "جاري تطبيق السكن..."
+    avatarStatusLabel.TextColor3 = C.gold
+
+    pcall(function()
+      player:SetAttribute("WELL_HasScript", true)
+      player:SetAttribute("WELL_ActiveSkin", skinUser)
+    end)
+
+    task.spawn(function()
+      local ok = applyCustomSkin(player, skinUser)
+      isApplyingSkin = false
+      if ok then
+        avatarStatusLabel.Text = "تم تغيير شخصيتك! (يظهر لمفعّلي WELL فقط) ✅"
+        avatarStatusLabel.TextColor3 = C.rainbowHighlight
+      else
+        avatarStatusLabel.Text = "تعذر تطبيق السكن (تحقق من الاسم أو الشخصية)"
+        avatarStatusLabel.TextColor3 = C.activeRed
+      end
+    end)
+  end
+
+  keep(changeUserBtn.MouseButton1Click:Connect(function()
+    if trim(userBox.Text) ~= "" then
+      applyAndShareSkin(userBox.Text)
+    end
+  end))
+
+  keep(resetCharBtn.MouseButton1Click:Connect(function()
+    activeTargetUser = nil
+    avatarStatusLabel.Text = "جاري إعادة تعيين الشخصية..."
+    avatarStatusLabel.TextColor3 = C.gold
+    task.spawn(function()
+      local ok = resetCharacterAppearance(player)
+      if ok then
+        avatarStatusLabel.Text = "تمت إعادة تعيين الشخصية ✅"
+        avatarStatusLabel.TextColor3 = C.rainbowHighlight
+      else
+        avatarStatusLabel.Text = "تعذر إعادة التعيين"
+        avatarStatusLabel.TextColor3 = C.activeRed
+      end
+    end)
+  end))
+
+  local function hookOtherPlayer(otherPlr)
+    if not otherPlr or otherPlr == player then return end
+    keep(otherPlr.CharacterAdded:Connect(function()
+      task.wait(1)
+      syncOtherPlayerSkin(otherPlr)
+    end))
+    keep(otherPlr:GetAttributeChangedSignal("WELL_HasScript"):Connect(function()
+      if hasWellScript(otherPlr) then
+        syncOtherPlayerSkin(otherPlr)
+      end
+    end))
+    keep(otherPlr:GetAttributeChangedSignal("WELL_ActiveSkin"):Connect(function()
+      if hasWellScript(otherPlr) then
+        syncOtherPlayerSkin(otherPlr)
+      end
+    end))
+    if hasWellScript(otherPlr) then
+      syncOtherPlayerSkin(otherPlr)
+    end
+  end
+
+  for _, otherPlr in ipairs(Players:GetPlayers()) do
+    hookOtherPlayer(otherPlr)
+  end
+
+  keep(Players.PlayerAdded:Connect(function(newPlr)
+    hookOtherPlayer(newPlr)
+  end))
+
+  keep(player.CharacterAdded:Connect(function(newChar)
+    newChar:WaitForChild("Humanoid")
+    captureOriginalDescription(newChar)
+    task.wait(0.8)
+    if activeTargetUser and trim(activeTargetUser) ~= "" then
+      applyAndShareSkin(activeTargetUser)
+    end
+  end))
+
+  -- ===== صفحة الأونر (تظهر وتعمل حصراً لحساب Hellosweet913) =====
+  if localIsOwner then
+    local selectedTargetPlr = nil
+    local cmdCounter = 0
+
+    local ownerHeaderCard = mk("Frame", {Size = UDim2.new(1, 0, 0, 128), BackgroundColor3 = C.card,
+      BackgroundTransparency = 0.2, BorderSizePixel = 0, LayoutOrder = 1}, ownerPage)
+    corner(ownerHeaderCard, 12)
+    stroke(ownerHeaderCard, C.gold, 1.5, 0.25)
+
+    mk("TextLabel", {Size = UDim2.new(1, -16, 0, 22), Position = UDim2.fromOffset(8, 6),
+      BackgroundTransparency = 1, Text = "👑 لوحة تحكم الأونر (مفعّلي السكربت فقط)",
+      TextColor3 = C.gold, TextSize = 11, Font = Enum.Font.GothamBlack, TextXAlignment = Enum.TextXAlignment.Left}, ownerHeaderCard)
+
+    local ownerStatusLbl = mk("TextLabel", {Size = UDim2.new(1, -16, 0, 20), Position = UDim2.fromOffset(8, 28),
+      BackgroundTransparency = 1, Text = "المحدد: لا يوجد لاعب محدد",
+      TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left}, ownerHeaderCard)
+
+    local lockUserBtn = mk("TextButton", {Size = UDim2.new(0.5, -10, 0, 30), Position = UDim2.fromOffset(8, 52),
+      BackgroundColor3 = C.activeRed, BackgroundTransparency = 0.15, Text = "🔒 قفل السكربت",
+      TextColor3 = C.white, TextSize = 10, Font = Enum.Font.GothamBold, AutoButtonColor = false}, ownerHeaderCard)
+    corner(lockUserBtn, 7)
+
+    local unlockUserBtn = mk("TextButton", {Size = UDim2.new(0.5, -10, 0, 30), Position = UDim2.new(0.5, 2, 0, 52),
+      BackgroundColor3 = C.activeGreen, BackgroundTransparency = 0.15, Text = "🔓 إرجاع التشغيل",
+      TextColor3 = Color3.new(0, 0, 0), TextSize = 10, Font = Enum.Font.GothamBold, AutoButtonColor = false}, ownerHeaderCard)
+    corner(unlockUserBtn, 7)
+
+    local resetUserBtn = mk("TextButton", {Size = UDim2.new(0.5, -10, 0, 30), Position = UDim2.fromOffset(8, 88),
+      BackgroundColor3 = C.off, BackgroundTransparency = 0.15, Text = "♻️ ريست سكربته",
+      TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold, AutoButtonColor = false}, ownerHeaderCard)
+    corner(resetUserBtn, 7)
+
+    local spectateControlBtn = mk("TextButton", {Size = UDim2.new(0.5, -10, 0, 30), Position = UDim2.new(0.5, 2, 0, 88),
+      BackgroundColor3 = C.rainbowAccent, BackgroundTransparency = 0.15, Text = "👁️ منظور + تحكم",
+      TextColor3 = C.white, TextSize = 10, Font = Enum.Font.GothamBold, AutoButtonColor = false}, ownerHeaderCard)
+    corner(spectateControlBtn, 7)
+
+    local banPanelCard = mk("Frame", {Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = C.card,
+      BackgroundTransparency = 0.25, BorderSizePixel = 0, LayoutOrder = 2}, ownerPage)
+    corner(banPanelCard, 10)
+    stroke(banPanelCard, C.activeRed, 1.2, 0.35)
+
+    local banUserBtn = mk("TextButton", {Size = UDim2.new(0.5, -10, 0, 30), Position = UDim2.fromOffset(8, 7),
+      BackgroundColor3 = C.activeRed, BackgroundTransparency = 0.1, Text = "⛔ باند من السكربت",
+      TextColor3 = C.white, TextSize = 10, Font = Enum.Font.GothamBlack, AutoButtonColor = false}, banPanelCard)
+    corner(banUserBtn, 7)
+
+    local returnCamBtn = mk("TextButton", {Size = UDim2.new(0.5, -10, 0, 30), Position = UDim2.new(0.5, 2, 0, 7),
+      BackgroundColor3 = C.off, BackgroundTransparency = 0.15, Text = "🎥 إرجاع كاميرتي",
+      TextColor3 = C.text, TextSize = 10, Font = Enum.Font.GothamBold, AutoButtonColor = false}, banPanelCard)
+    corner(returnCamBtn, 7)
+
+    local activeUsersContainer = mk("Frame", {Size = UDim2.new(1, 0, 0, 140), BackgroundColor3 = C.card,
+      BackgroundTransparency = 0.25, BorderSizePixel = 0, LayoutOrder = 3}, ownerPage)
+    corner(activeUsersContainer, 12)
+    stroke(activeUsersContainer, C.rainbowHighlight, 1.2, 0.35)
+
+    local usersListLayout = mk("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}, activeUsersContainer)
+    mk("UIPadding", {PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)}, activeUsersContainer)
+
+    local function sendOwnerAction(targetPlr, actionName)
+      if not targetPlr or not targetPlr.Parent then
+        ownerStatusLbl.Text = "المحدد: غير موجود حالياً"
+        ownerStatusLbl.TextColor3 = C.activeRed
+        return
+      end
+      cmdCounter = cmdCounter + 1
+      local payload = "WELL_CMD|" .. tostring(targetPlr.UserId) .. "|" .. tostring(actionName) .. "|" .. tostring(os.clock()) .. "_" .. tostring(cmdCounter)
+
+      pcall(function()
+        targetPlr:SetAttribute("WELL_OwnerCmd", payload)
+      end)
+
+      pcall(function()
+        if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+          local rbChannels = TextChatService:FindFirstChild("TextChannels")
+          local general = rbChannels and rbChannels:FindFirstChild("RBXGeneral")
+          if general then
+            general:SendAsync(payload)
+          end
+        end
+      end)
+    end
+
+    local function rebuildActiveScriptUsersList()
+      for _, child in ipairs(activeUsersContainer:GetChildren()) do
+        if child:IsA("TextButton") or child:IsA("TextLabel") then
+          child:Destroy()
+        end
+      end
+
+      local list = {}
+      for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= player and hasWellScript(plr) then
+          table.insert(list, plr)
+        end
+      end
+
+      if #list == 0 then
+        mk("TextLabel", {Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1,
+          Text = "لا يوجد لاعبون مفعلون للسكربت حالياً", TextColor3 = C.dim,
+          TextSize = 10, Font = Enum.Font.GothamBold}, activeUsersContainer)
+        activeUsersContainer.Size = UDim2.new(1, 0, 0, 46)
+        return
+      end
+
+      for idx, plr in ipairs(list) do
+        local isSel = (selectedTargetPlr == plr)
+        local rowBtn = mk("TextButton", {Size = UDim2.new(1, 0, 0, 30), LayoutOrder = idx,
+          BackgroundColor3 = isSel and C.gold or C.off, BackgroundTransparency = isSel and 0.15 or 0.25,
+          Text = (isSel and "★ " or "• ") .. plr.DisplayName .. " (@" .. plr.Name .. ")",
+          TextColor3 = isSel and Color3.new(0, 0, 0) or C.text,
+          TextSize = 10, Font = Enum.Font.GothamBold, AutoButtonColor = false}, activeUsersContainer)
+        corner(rowBtn, 7)
+
+        keep(rowBtn.MouseButton1Click:Connect(function()
+          selectedTargetPlr = plr
+          ownerStatusLbl.Text = "المحدد: @" .. plr.Name .. " (" .. plr.DisplayName .. ")"
+          ownerStatusLbl.TextColor3 = C.rainbowHighlight
+          rebuildActiveScriptUsersList()
+        end))
+      end
+
+      local calcH = math.max(46, (#list * 36) + 16)
+      activeUsersContainer.Size = UDim2.new(1, 0, 0, calcH)
+    end
+
+    keep(lockUserBtn.MouseButton1Click:Connect(function()
+      if not selectedTargetPlr then return end
+      sendOwnerAction(selectedTargetPlr, "LOCK")
+      ownerStatusLbl.Text = "تم قفل السكربت عند @" .. selectedTargetPlr.Name .. " 🔒"
+      ownerStatusLbl.TextColor3 = C.activeRed
+    end))
+
+    keep(unlockUserBtn.MouseButton1Click:Connect(function()
+      if not selectedTargetPlr then return end
+      sendOwnerAction(selectedTargetPlr, "UNLOCK")
+      sendOwnerAction(selectedTargetPlr, "UNBAN")
+      ownerStatusLbl.Text = "تم إرجاع التشغيل عند @" .. selectedTargetPlr.Name .. " 🔓"
+      ownerStatusLbl.TextColor3 = C.activeGreen
+    end))
+
+    keep(resetUserBtn.MouseButton1Click:Connect(function()
+      if not selectedTargetPlr then return end
+      sendOwnerAction(selectedTargetPlr, "RESET_SCRIPT")
+      ownerStatusLbl.Text = "تم عمل ريست لسكربت @" .. selectedTargetPlr.Name .. " ♻️"
+      ownerStatusLbl.TextColor3 = C.gold
+    end))
+
+    keep(banUserBtn.MouseButton1Click:Connect(function()
+      if not selectedTargetPlr then return end
+      sendOwnerAction(selectedTargetPlr, "BAN")
+      ownerStatusLbl.Text = "تم إعطاء باند من السكربت لـ @" .. selectedTargetPlr.Name .. " ⛔"
+      ownerStatusLbl.TextColor3 = C.activeRed
+    end))
+
+    keep(spectateControlBtn.MouseButton1Click:Connect(function()
+      if not selectedTargetPlr or not selectedTargetPlr.Character then return end
+      local tHum = selectedTargetPlr.Character:FindFirstChildOfClass("Humanoid")
+      local cam = Workspace.CurrentCamera
+      if cam and tHum then
+        ownerSpectateActive = true
+        cam.CameraType = Enum.CameraType.Custom
+        cam.CameraSubject = tHum
+      end
+      sendOwnerAction(selectedTargetPlr, "DEMO_TABS")
+      ownerStatusLbl.Text = "منظور + تحكم بالصفحات عند @" .. selectedTargetPlr.Name .. " 👁️"
+      ownerStatusLbl.TextColor3 = C.rainbowAccent
+    end))
+
+    keep(returnCamBtn.MouseButton1Click:Connect(function()
+      restoreOwnerCamera()
+      ownerStatusLbl.Text = "تم إرجاع الكاميرا إليك 🎥"
+      ownerStatusLbl.TextColor3 = C.text
+    end))
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+      keep(plr:GetAttributeChangedSignal("WELL_HasScript"):Connect(rebuildActiveScriptUsersList))
+    end
+    keep(Players.PlayerAdded:Connect(function(plr)
+      keep(plr:GetAttributeChangedSignal("WELL_HasScript"):Connect(rebuildActiveScriptUsersList))
+      rebuildActiveScriptUsersList()
+    end))
+    keep(Players.PlayerRemoving:Connect(function(plr)
+      if selectedTargetPlr == plr then
+        selectedTargetPlr = nil
+        restoreOwnerCamera()
+      end
+      rebuildActiveScriptUsersList()
+    end))
+
+    rebuildActiveScriptUsersList()
+  end
+
+  -- ===== حركة ألوان قوس قزح =====
+  keep(task.spawn(function()
+    while not _G.__dm_killed do
+      local t = os.clock()
+      local rot = (t * 75) % 360
+      wellGrad.Rotation = rot
+      wellStrokeGrad.Rotation = rot
+      titleGrad.Rotation = rot * 0.5
+      sideStrokeGrad.Rotation = rot
+      if panel.Visible then
+        panelStrokeGrad.Rotation = rot
+        panelGrad.Rotation = (t * 35) % 360
+        skinsCardGrad.Rotation = rot
+        assistCardGrad.Rotation = rot
+      end
+      task.wait(0.03)
+    end
+  end))
+
+  local scale = mk("UIScale", {Scale = 1}, panel)
+  local panelOpen = false
+  local function openPanel()
+    panelOpen = true
+    scale.Scale = 0.85
+    panel.Visible = true
+    TweenService:Create(scale, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+  end
+  local function closePanel()
+    panelOpen = false
+    pendingDevice = nil
+    refreshButtons()
+    local t = TweenService:Create(scale, TweenInfo.new(0.1), {Scale = 0.85})
+    t:Play()
+    t.Completed:Once(function() if not panelOpen then panel.Visible = false end end)
+  end
+
+  keep(wellBtn.MouseButton1Click:Connect(function() if panelOpen then closePanel() else openPanel() end end))
+  keep(closeBtn.MouseButton1Click:Connect(closePanel))
+  switchTab("Device")
+  refreshButtons()
+end
+]==]
+
+local function startCore()
+	if writefile then
+		pcall(writefile, "WELL_Device_core.lua", CORE_CODE)
+		pcall(function()
+			if makefolder and isfolder and not isfolder("autoexec") then
+				pcall(makefolder, "autoexec")
+			end
+			writefile("autoexec/WELL_Device_core.lua", "pcall(function() local f = readfile('WELL_Device_core.lua'); if f then loadstring(f)() end end)")
+		end)
+	end
+
+	local chunk, err = loadstring(CORE_CODE)
+	if chunk then
+		chunk()
+	else
+		warn("[WELL] " .. tostring(err))
+	end
+end
+
+local function showKeyPrompt()
+	local Players = game:GetService("Players")
+	local lp = Players.LocalPlayer
+	local canSkipKey = isOwnerAccount(lp)
+
+	local parentGui = nil
+	if typeof(gethui) == "function" then
+		local ok, ui = pcall(gethui)
+		if ok and ui then parentGui = ui end
+	end
+	if not parentGui then
+		local CoreGui = game:GetService("CoreGui")
+		parentGui = CoreGui:FindFirstChild("RobloxGui") or (lp and lp:WaitForChild("PlayerGui"))
+	end
+
+	local screen = Instance.new("ScreenGui")
+	screen.Name = "WELL_KeyPrompt"
+	screen.ResetOnSpawn = false
+	screen.IgnoreGuiInset = true
+	screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	screen.DisplayOrder = 1000000
+	if syn and typeof(syn.protect_gui) == "function" then
+		pcall(syn.protect_gui, screen)
+	end
+	screen.Parent = parentGui
+
+	local box = Instance.new("Frame")
+	box.Size = canSkipKey and UDim2.fromOffset(300, 218) or UDim2.fromOffset(300, 175)
+	box.Position = canSkipKey and UDim2.new(0.5, -150, 0.5, -109) or UDim2.new(0.5, -150, 0.5, -87)
+	box.BackgroundColor3 = Color3.fromRGB(16, 20, 30)
+	box.BorderSizePixel = 0
+	box.Active = true
+	box.Draggable = true
+	box.Parent = screen
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 14)
+	corner.Parent = box
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(0, 255, 170)
+	stroke.Thickness = 1.8
+	stroke.Parent = box
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -24, 0, 28)
+	title.Position = UDim2.fromOffset(12, 10)
+	title.BackgroundTransparency = 1
+	title.Text = "🔑 أدخل كلمة سر WELL"
+	title.TextColor3 = Color3.fromRGB(240, 248, 255)
+	title.TextSize = 15
+	title.Font = Enum.Font.GothamBlack
+	title.Parent = box
+
+	local input = Instance.new("TextBox")
+	input.Size = UDim2.new(1, -24, 0, 38)
+	input.Position = UDim2.fromOffset(12, 46)
+	input.BackgroundColor3 = Color3.fromRGB(28, 35, 52)
+	input.BorderSizePixel = 0
+	input.ClearTextOnFocus = false
+	input.PlaceholderText = "اكتب كلمة السر هنا..."
+	input.PlaceholderColor3 = Color3.fromRGB(135, 150, 175)
+	input.Text = ""
+	input.TextColor3 = Color3.fromRGB(255, 255, 255)
+	input.TextSize = 13
+	input.Font = Enum.Font.GothamBold
+	input.Parent = box
+
+	local inCorner = Instance.new("UICorner")
+	inCorner.CornerRadius = UDim.new(0, 8)
+	inCorner.Parent = input
+
+	local statusLbl = Instance.new("TextLabel")
+	statusLbl.Size = UDim2.new(1, -24, 0, 22)
+	statusLbl.Position = UDim2.fromOffset(12, 88)
+	statusLbl.BackgroundTransparency = 1
+	statusLbl.Text = "أدخل كلمة السر للمتابعة"
+	statusLbl.TextColor3 = Color3.fromRGB(165, 180, 205)
+	statusLbl.TextSize = 11
+	statusLbl.Font = Enum.Font.GothamBold
+	statusLbl.Parent = box
+
+	local submitBtn = Instance.new("TextButton")
+	submitBtn.Size = UDim2.new(1, -24, 0, 38)
+	submitBtn.Position = UDim2.fromOffset(12, 118)
+	submitBtn.BackgroundColor3 = Color3.fromRGB(0, 210, 115)
+	submitBtn.BorderSizePixel = 0
+	submitBtn.Text = "تفعيل وتشغيل"
+	submitBtn.TextColor3 = Color3.fromRGB(0, 0, 0)
+	submitBtn.TextSize = 13
+	submitBtn.Font = Enum.Font.GothamBlack
+	submitBtn.Parent = box
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 8)
+	btnCorner.Parent = submitBtn
+
+	submitBtn.MouseButton1Click:Connect(function()
+		local ok, msg = checkKey(input.Text)
+		if ok then
+			statusLbl.TextColor3 = Color3.fromRGB(0, 255, 170)
+			statusLbl.Text = "✅ " .. msg
+			task.wait(0.25)
+			screen:Destroy()
+			startCore()
+		else
+			statusLbl.TextColor3 = Color3.fromRGB(255, 95, 110)
+			statusLbl.Text = "❌ " .. msg
+		end
+	end)
+
+	-- يظهر فقط لحساب Hellosweet913
+	if canSkipKey then
+		local skipBtn = Instance.new("TextButton")
+		skipBtn.Size = UDim2.new(1, -24, 0, 34)
+		skipBtn.Position = UDim2.fromOffset(12, 164)
+		skipBtn.BackgroundColor3 = Color3.fromRGB(180, 90, 255)
+		skipBtn.BorderSizePixel = 0
+		skipBtn.Text = "⚡ تخطي المفتاح (Hellosweet913)"
+		skipBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		skipBtn.TextSize = 12
+		skipBtn.Font = Enum.Font.GothamBlack
+		skipBtn.Parent = box
+
+		local skipCorner = Instance.new("UICorner")
+		skipCorner.CornerRadius = UDim.new(0, 8)
+		skipCorner.Parent = skipBtn
+
+		skipBtn.MouseButton1Click:Connect(function()
+			statusLbl.TextColor3 = Color3.fromRGB(0, 255, 170)
+			statusLbl.Text = "✅ تم التخطي بنجاح"
+			task.wait(0.2)
+			screen:Destroy()
+			startCore()
+		end)
+	end
+end
+
+showKeyPrompt()
